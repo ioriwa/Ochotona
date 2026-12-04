@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 624 624" role="img" aria-labelledby="title">
+<title id="title">Ochotona logo</title>
+<defs>
+<linearGradient id="ring" x1="0%" y1="100%" x2="36%" y2="0%"><stop stop-color="#10205c"/><stop offset=".15" stop-color="#005bdf"/><stop offset=".36" stop-color="#4530ff"/><stop offset=".62" stop-color="#bd10f5"/><stop offset=".84" stop-color="#fa0dde"/><stop offset="1" stop-color="#ff20bd"/></linearGradient>
+<linearGradient id="ringEnd" gradientUnits="userSpaceOnUse" x1="355" y1="105" x2="474" y2="211"><stop stop-color="#6100a0" stop-opacity="0"/><stop offset=".45" stop-color="#6100a0" stop-opacity=".12"/><stop offset="1" stop-color="#26034e" stop-opacity=".96"/></linearGradient>
+<linearGradient id="mount" gradientUnits="userSpaceOnUse" x1="160" y1="267" x2="326" y2="154"><stop stop-color="#2132ef" stop-opacity=".12"/><stop offset=".18" stop-color="#4930f6"/><stop offset=".5" stop-color="#8d13f7"/><stop offset="1" stop-color="#f20ce1"/></linearGradient>
+<linearGradient id="body" gradientUnits="userSpaceOnUse" x1="132" y1="482" x2="439" y2="251"><stop stop-color="#071b57"/><stop offset=".32" stop-color="#21075e"/><stop offset=".58" stop-color="#480877"/><stop offset=".79" stop-color="#a00caa"/><stop offset="1" stop-color="#ff2abf"/></linearGradient>
+<radialGradient id="light" gradientUnits="userSpaceOnUse" cx="427" cy="265" r="145"><stop stop-color="#ff39c7" stop-opacity=".7"/><stop offset=".45" stop-color="#e715c2" stop-opacity=".25"/><stop offset="1" stop-color="#a000aa" stop-opacity="0"/></radialGradient>
+<linearGradient id="head" gradientUnits="userSpaceOnUse" x1="243" y1="334" x2="430" y2="235"><stop stop-color="#9d0df6"/><stop offset=".42" stop-color="#d70be7"/><stop offset="1" stop-color="#ff32c4"/></linearGradient>
+<linearGradient id="back" gradientUnits="userSpaceOnUse" x1="120" y1="500" x2="331" y2="347"><stop stop-color="#00b8f7"/><stop offset=".25" stop-color="#087bfa"/><stop offset=".56" stop-color="#7525fd"/><stop offset="1" stop-color="#e616ed"/></linearGradient>
+<linearGradient id="jaw" gradientUnits="userSpaceOnUse" x1="348" y1="460" x2="442" y2="307"><stop stop-color="#a900e5"/><stop offset=".55" stop-color="#fa10d9"/><stop offset="1" stop-color="#ff36bb"/></linearGradient>
+<linearGradient id="signal" gradientUnits="userSpaceOnUse" x1="451" y1="271" x2="510" y2="225"><stop stop-color="#9d0cf6"/><stop offset=".56" stop-color="#f20cde"/><stop offset="1" stop-color="#ff41cb"/></linearGradient>
+<linearGradient id="leftBase" gradientUnits="userSpaceOnUse" x1="105" y1="520" x2="270" y2="473"><stop stop-color="#00b8f8"/><stop offset=".34" stop-color="#2353f6"/><stop offset=".7" stop-color="#8612ec"/><stop offset="1" stop-color="#bd0cf1"/></linearGradient>
+<linearGradient id="rightBase" gradientUnits="userSpaceOnUse" x1="304" y1="521" x2="458" y2="482"><stop stop-color="#7909d9"/><stop offset=".5" stop-color="#ce0de9"/><stop offset="1" stop-color="#ff16ce"/></linearGradient>
+<linearGradient id="server" gradientUnits="userSpaceOnUse" x1="262" y1="508" x2="340" y2="442"><stop stop-color="#8c13ed"/><stop offset=".5" stop-color="#d10ce8"/><stop offset="1" stop-color="#ff31d1"/></linearGradient>
+<path id="arc" d="M 491.195 197.5 A 215 215 0 1 0 145.224 448.863 L 167.518 428.789 A 185 185 0 1 1 465.215 212.5 Z"/>
+<path id="animal" d="M120 501 L194 385 L331 347 L263 348 L235 328 L260 289 L344 262 L419 233 Q433 229 439 243 L448 258 L440 282 L434 263 L418 296 L430 309 L446 305 L449 313 L385 365 L353 463 L350 487 L303 521 L213 478 Z"/>
+<clipPath id="animalClip"><use xlink:href="#animal"/></clipPath>
+<linearGradient id="fadeLeft" gradientUnits="userSpaceOnUse" x1="110" y1="365" x2="155" y2="446"><stop stop-color="white"/><stop offset=".35" stop-color="white" stop-opacity=".98"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<linearGradient id="fadeRight" gradientUnits="userSpaceOnUse" x1="426" y1="142" x2="485" y2="207"><stop stop-color="white"/><stop offset=".30" stop-color="white" stop-opacity=".98"/><stop offset="1" stop-color="white" stop-opacity=".10"/></linearGradient>
+<mask id="arcLeft" maskUnits="userSpaceOnUse" x="0" y="0" width="624" height="624"><rect width="624" height="624" fill="url(#fadeLeft)"/></mask>
+<mask id="arcRight" maskUnits="userSpaceOnUse" x="0" y="0" width="624" height="624"><rect width="624" height="624" fill="url(#fadeRight)"/></mask>
+<mask id="cutouts" maskUnits="userSpaceOnUse" x="0" y="0" width="624" height="624" style="mask-type:luminance"><rect width="624" height="624" fill="white"/><path fill="black" d="M347 293 376 269 409 259 386 279Z M423 247 436 242 440 262 435 282 433 254Z M254 322 278 332 297 330 332 282 273 297Z M264 469 303 447 342 469 342 497 303 520 264 497Z"/></mask>
+<mask id="ledCutouts" maskUnits="userSpaceOnUse" x="0" y="0" width="624" height="624" style="mask-type:luminance"><rect width="624" height="624" fill="white"/><circle cx="322" cy="476.5" r="3"/><circle cx="322" cy="493.5" r="3"/></mask>
+</defs>
+<g mask="url(#arcLeft)"><g mask="url(#arcRight)"><use xlink:href="#arc" fill="url(#ring)"/><use xlink:href="#arc" fill="url(#ringEnd)"/></g></g>
+<path fill="url(#mount)" d="M144 270 239 187 267 201 320 152 396 219 321 185 267 238 234 217Z"/>
+<g mask="url(#cutouts)"><use xlink:href="#animal" fill="url(#body)"/>
+<g clip-path="url(#animalClip)">
+<rect x="110" y="220" width="350" height="310" fill="url(#light)"/>
+<path fill="url(#head)" fill-rule="evenodd" d="M235 328 260 289 344 262 419 233 Q433 229 439 243 L448 258 440 282 434 263 418 296 430 309 446 305 449 313 361 367 363 350 418 304 408 296 433 253 430 242 420 239 297 344 263 348Z M254 322 278 332 297 330 332 282 273 297Z"/>
+<path fill="url(#back)" d="M120 501 194 385 331 347 224 405Z"/>
+<path fill="url(#jaw)" d="M449 313 385 365 353 463 345 458 362 364 430 309 446 305Z"/>
+</g></g>
+<g fill="url(#signal)"><path d="M454 251 496 201 513 224Z"/><path d="M455 267 520 245 520 272Z"/><path d="M454 280 507 293 495 317Z"/></g>
+
+<path fill="url(#server)" fill-rule="evenodd" d="M252 462 303 433 354 462 354 497 303 521 252 497Z M264 469 303 447 342 469 342 497 303 520 264 497Z"/>
+<g fill="url(#server)" mask="url(#ledCutouts)"><rect x="279" y="470" width="50" height="13" rx="6.5"/><rect x="279" y="487" width="50" height="13" rx="6.5"/></g>
+
+<path fill="url(#leftBase)" d="M104 521 214 468 303 521Z"/><path fill="url(#rightBase)" d="M303 521 389 467 492 521Z"/>
+<defs><linearGradient id="wordmarkGradient" gradientUnits="userSpaceOnUse" x1="90.73500000000001" y1="600" x2="533.265" y2="551"><stop stop-color="#288dff"/><stop offset=".24" stop-color="#6740ff"/><stop offset=".50" stop-color="#bd16f1"/><stop offset=".77" stop-color="#ec13e1"/><stop offset="1" stop-color="#ff36bd"/></linearGradient><mask id="wordmarkClip" maskUnits="userSpaceOnUse" x="0" y="0" width="624" height="624"><g transform="translate(90.73500000000001 551) scale(0.99)" fill-rule="evenodd" fill="white"><path transform="translate(0 0)" d="M10 0H38L48 10V42L38 52H10L0 42V10Z M13 8L8 13V39L13 44H35L40 39V13L35 8Z"/><path transform="translate(57 0)" d="M10 0H38L48 10V17H40V13L35 8H13L8 13V39L13 44H35L40 39V35H48V42L38 52H10L0 42V10Z"/><path transform="translate(114 0)" d="M0 0H8V22H40V0H48V52H40V30H8V52H0Z"/><path transform="translate(171 0)" d="M10 0H38L48 10V42L38 52H10L0 42V10Z M13 8L8 13V39L13 44H35L40 39V13L35 8Z"/><path transform="translate(228 0)" d="M0 0H48V8H28V52H20V8H0Z"/><path transform="translate(285 0)" d="M10 0H38L48 10V42L38 52H10L0 42V10Z M13 8L8 13V39L13 44H35L40 39V13L35 8Z"/><path transform="translate(342 0)" d="M0 52V0H9L40 38V0H48V52H39L8 14V52Z"/><path transform="translate(399 0)" d="M0 52V12L12 0H36L48 12V52H40V33H8V52Z M8 15V25H40V15L33 8H15Z"/></g></mask></defs>
+<g id="wordmark" aria-label="Ochotona"><rect x="90.73500000000001" y="551" width="442.53" height="51.48" fill="url(#wordmarkGradient)" mask="url(#wordmarkClip)"/></g>
+</svg>
