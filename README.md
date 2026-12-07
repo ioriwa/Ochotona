@@ -43,6 +43,12 @@ Just like a pika prepares for challenging conditions, Ochotona aims to keep your
 
 Ochotona is currently in the early planning and development phase. Features, architecture, and integrations are subject to change.
 
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, commit, PR, and validation
+workflow. Coding agents must also follow [AGENTS.md](AGENTS.md). Significant
+architecture decisions use the [decision template](docs/decisions/template.md).
+
 ## License
 
 The project's final license has not yet been determined.
