@@ -11,7 +11,7 @@ decision to fork, derive from, or incorporate upstream material requires an
 explicit decision by Phil. Ochotona's own license is not yet chosen and is not
 selected here.
 
-## 1. Repository license (`LICENSE`, verbatim structure)
+## 1. Repository license (`LICENSE`, structure summarized in paraphrase)
 
 The upstream `LICENSE` states (copyright 2025 Fossorial, Inc.):
 

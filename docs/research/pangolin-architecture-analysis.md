@@ -111,7 +111,8 @@ separation worth keeping.
 ### 2.5 Runtime assumptions
 
 - **Cloud is optional but ambient.** Pangolin Cloud is the promoted default
-  (`README.md` deployment options), anonymous telemetry is on by default
+  (interpretation of the `README.md` deployment options, not a quoted claim),
+  anonymous telemetry is on by default
   (`server/lib/readConfigFile.ts`, `app.telemetry.anonymous_usage` default
   `true`), and billing/Stripe logic lives in enterprise code
   (`server/lib/billing/tierMatrix.ts`, `server/private/lib/`).
@@ -184,7 +185,7 @@ logging; emergency lockdown.
    an opportunistic projection of local state, with pending-change tracking,
    never a prerequisite for local operation.
 
-### 3.4 Proposed MVP (summary; details in decision records)
+### 3.4 Proposed MVP (summary; no decision records exist yet — this is a proposal)
 
 A local-first control-plane core:
 
