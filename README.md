@@ -47,7 +47,7 @@ Ochotona is currently in the early planning and development phase. Features, arc
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, commit, PR, and validation
 workflow. Coding agents must also follow [AGENTS.md](AGENTS.md). Significant
-architecture decisions are recorded under [docs/decisions/](docs/decisions/README.md).
+architecture decisions use the [decision template](docs/decisions/template.md).
 
 ## License
 

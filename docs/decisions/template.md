@@ -8,7 +8,7 @@ What problem and constraints require a decision? Identify evidence and unresolve
 
 ## Decision
 
-Describe the proposed choice and its scope. Record Philipp's acceptance before marking this Accepted.
+Describe the proposed choice and its scope. Record Phil's acceptance before marking this Accepted.
 
 ## Alternatives
 

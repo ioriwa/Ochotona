@@ -2,7 +2,7 @@
 
 Ochotona is in the planning and early development stage. The architecture,
 application stack, integrations, and license are not yet finalized. Discuss
-substantial design choices or major dependencies with Philipp before
+substantial design choices or major dependencies with Phil before
 implementation. Agents must also follow [AGENTS.md](AGENTS.md).
 
 ## Branches and commits
@@ -43,7 +43,7 @@ Request review when ready. Resolve feedback on the same PR, keep the description
 current, and resolve review conversations after addressing them. Do not silently
 expand scope during review.
 
-Philipp (`@PHIL0000`) reviews and merges contributions. Only his account may
+Phil (`@PHIL0000`) reviews and merges contributions. Only his account may
 update `main`, and changes must go through a PR. No additional formal approval
 count is required while he is the sole human maintainer; this avoids requiring
 him to approve his own PRs. `CODEOWNERS` routes review requests to him. Agents
@@ -70,11 +70,12 @@ all behavior, security, or recovery has been tested.
 
 `main` accepts squash merges only and keeps a linear history. Each coherent PR
 becomes one commit, using the PR title as the commit title and the PR description
-as its body. Before merging, Philipp checks that both accurately describe the
+as its body. Before merging, Phil checks that both accurately describe the
 final change and its validation. Feature branches are deleted automatically
 after merge; active branches and open PRs are not cleanup targets.
 
 Discuss substantial architecture choices first and record them using the
-[decision process and template](docs/decisions/README.md). Preserve superseded
+[decision template](docs/decisions/template.md), with sequential filenames such as
+`0001-local-source-of-truth.md`. Preserve superseded
 decisions and link their replacements. Contributors must not select a license
 or treat planned features as implemented functionality.
