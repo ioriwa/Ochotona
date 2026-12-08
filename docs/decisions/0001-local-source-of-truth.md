@@ -1,128 +1,94 @@
-# 0001: Local file-based source of truth for access policy
+# 0001: Local, provider-independent source of truth
 
 Status: Proposed
 
-Author: Takumi (automated draft for Phil's review)
+Author: Takumi (initial draft), revised by Codex for Phil's clarified product scope
 Date: 2026-12-08
-Related: PR #2 (Pangolin architecture analysis), PR #3 (access policy spike),
-[template](template.md)
+Related: PR #2 (research), PR #3 (policy spike), [template](template.md)
 
 ## Context
 
-Ochotona is planned as a local-first access control plane for homelabs: who can
-reach which service, from where, under which conditions. Two evidence sources
-inform this proposal:
+Phil requires one installable Ochotona product with one web interface and a
+managed local reverse proxy included. Local service administration and traffic
+must work without Pangolin, NetBird, a VPS, or a cloud account. Optional external
+providers extend local operation rather than determine whether it works.
 
-1. **Reference analysis (PR #2).** Pangolin, the closest existing open-source
-   reference, stores its state in a database (SQLite/Postgres with mirrored
-   schemas) and its declarative "blueprint" apply path mutates the database
-   directly, with no plan or diff stage
-   (`docs/research/pangolin-architecture-analysis.md`, sections 1 and 2.3).
-   Its `resources` table mixes identity, routing, proxy behavior and UI
-   concerns in one row — evidence of scope growth in a database-centric model.
-   Pangolin also depends on server-side components (server, dashboard) that
-   must run for the control plane to work.
+This revision replaces the initial file-only proposal. Local-first describes
+ownership and availability of state, not a prohibition on databases. The UI
+should support ordinary configuration without hand-editing files. Internally
+separating the controller and proxy does not require separate user installations.
 
-2. **Spike evidence (PR #3).** An exploratory, dependency-free prototype
-   (`spikes/access-policy/`) demonstrated that the core loop — declarative
-   policy document → deterministic evaluation → plan → human-readable diff →
-   local-only apply — can be expressed in a small, fully testable form
-   (29 passing unit tests, Python standard library only). The spike also
-   surfaced seven open semantic questions (see its README, "Open semantic
-   questions"), which this record deliberately does not resolve.
-
-Constraints from the project charter: local-first operation without mandatory
-cloud connectivity, explicit consent before publishing services, security and
-privacy by design, clean modular architecture, and usability without a running
-database or dashboard for the core decision loop.
-
-Unresolved assumptions this record does **not** decide: the implementation
-language and toolchain, the enforcement backends, identity source integration,
-policy distribution/synchronization, and the full semantic model (actions,
-time/context conditions, unknown-source behavior, identity snapshots).
+The earlier implementation plan proposed TypeScript/Fastify, React/Vite,
+SQLite/Drizzle, Traefik, and Compose. Those remain candidates rather than accepted
+choices. The dependency-free Python spike demonstrates a small policy loop;
+it provides no evidence that a database is unsuitable or that a file alone is
+a complete product state/backup format.
 
 ## Decision
 
-Proposed: the source of truth for Ochotona's access policy is a **human-readable,
-declarative policy document stored in local files** (under version control or
-backup like any other config), not a database and not a remote service.
+Proposed: Ochotona owns the locally persisted, provider-independent desired
+configuration. Its UI/backend manage services and their intended access; optional
+provider adapters project that model into local managed components and external
+systems. A remote provider must not be required for ordinary local administration.
 
-Proposed scope of this decision:
+Access-changing operations follow validation, plan, explicit confirmation,
+application, and observed-result reporting. Desired, rendered, and actually
+enforced states are distinct. Pending external changes remain visible and must
+not be reported as synchronized until verified.
 
-- Policy is authored and reviewed as data (a document), not created
-  imperatively through an API or UI that writes to a hidden store.
-- Changes follow the deterministic loop: evaluate policy → render desired
-  enforcement state → diff against the last applied state → apply locally.
-  Nothing takes effect without passing a reviewable diff.
-- The core decision loop works with no database, no network service, and no
-  cloud dependency; optional integrations may attach to it later.
-- Default-deny semantics: anything not explicitly allowed is denied.
+The product distribution includes a managed local proxy behind a shared setup,
+update, backup, and recovery workflow. This is compatible with multiple internal
+processes or containers. No installer or packaging implementation exists yet.
 
-Explicitly out of scope for this record: enforcement integration details,
-identity provider choice, UI, multi-node synchronization, and license choices.
-These remain separate future decisions.
+The persistence representation remains undecided. Evaluate a local database,
+file-authored policy, or a deliberate combination against UI editing, migration,
+concurrency, audit, credentials, backup/restore, and provider mappings. File
+import/export may complement database storage without becoming the primary UI.
 
-This record stays **Proposed** until Phil accepts it. No implementation
-follows from it before that.
+This record stays Proposed until Phil accepts the technical decision. The
+integrated product experience is an already clarified requirement; it does not
+by itself accept a stack, storage format, or deployment implementation.
 
 ## Alternatives
 
-1. **Database-backed control plane (Pangolin model).** Pros: mature reference,
-   concurrent access, queryable history, natural fit for a multi-user API and
-   dashboard. Cons: mandatory server + database for the core loop, schema
-   migration burden, state harder to review by humans (diffs live in app code),
-   heavier operational footprint — in tension with local-first and
-   "understandable without infrastructure" goals.
-2. **Remote/cloud-managed policy.** Pros: central management, easy multi-site.
-   Cons: contradicts the core local-first requirement; a cloud outage would
-   take the control plane with it. Rejected by project charter, listed for
-   completeness.
-3. **Plain config files without a plan/diff loop (e.g., hand-edited proxy
-   configs).** Pros: zero machinery. Cons: no deterministic evaluation, no
-   default-deny guarantee as a property of the system, no reviewable diff
-   between desired and actual state — errors are discovered at request time or
-   never.
-4. **Database-backed state with file-authored policy as the source (hybrid).**
-   Files remain the reviewable truth; a database caches derived state for
-   scale. Pros: keeps reviewability, adds scale headroom. Cons: two state
-   representations to keep consistent; complexity that is premature until a
-   concrete scale requirement exists. Kept as a later evolution option, not
-   the initial proposal.
+1. **Local database managed through the UI/backend.** Natural fit for resources,
+   operation history, concurrent edits, and provider mappings. Requires schema
+   migrations and a clear backup/restore path. Compatible with offline use.
+2. **Local declarative files as authority.** Reviewable and potentially useful
+   for automation/git workflows. Requires format migrations, validation, safe
+   writes, concurrency handling, and a defined relationship to UI edits.
+3. **Deliberate hybrid.** For example, a local database with explicit export/import
+   or generated component configuration. Ownership and reconciliation must be
+   specified; avoid two competing authorities.
+4. **Remote-provider-owned primary state.** Conflicts with standalone local
+   operation if ordinary work depends on reaching that provider.
 
 ## Consequences
 
-- **Offline behavior:** the policy document, evaluation, plan and apply work
-  with no network. Remote access enforcement may still need connectivity at
-  the enforcement layer; that is separate from the source of truth.
-- **Security:** default-deny plus a mandatory reviewable diff reduces the blast
-  radius of policy mistakes. Files must be protected with normal filesystem
-  hygiene; the policy document may reveal service topology, so it is private by
-  default.
-- **Maintenance:** no schema migrations for the core loop; history comes from
-  whatever stores the files (git). Determinism of rendered output must be
-  maintained as an invariant and tested.
-- **Compatibility/scale:** file-based truth assumes a single-writer or
-  merge-resolved workflow. Large numbers of principals/services or concurrent
-  editors may eventually require the hybrid option; that is a future decision
-  with concrete evidence, not a reason to add a database now.
-- **Remaining risks:** the seven open semantic questions from the spike
-  (hardcoded action vocabulary, source approximation, unknown-source
-  asymmetry, rule-id tie-breaking, unvalidated state artifact, missing
-  time/context conditions, static identity snapshots) must be resolved in
-  follow-up records before the semantics are treated as final.
+- Local-only use includes the proxy; a separately installed Pangolin server is
+  not a prerequisite. DNS, certificate, and identity dependencies need separate
+  validation before claiming full offline behavior.
+- The backend, persistence, and managed proxy need a coordinated lifecycle and
+  a complete backup/recovery story. Policy-file backup alone is insufficient.
+- Integrations report capabilities and refuse unsupported protection requirements.
+  A local DNS name alone is not proof of local-only reachability.
+- The initial spike's action matrix, CIDR projection, state validation, and other
+  semantic limits must be resolved before actual enforcement relies on them.
+- Further ADRs should address storage, packaging, identity/recovery, and provider
+  contracts. This record selects none of their concrete technologies.
 
 ## Validation
 
-Acceptance criteria for this proposal, if accepted:
+1. Install one supported package in a clean environment and open its web UI.
+2. Add a service, preview and confirm its local configuration, and reach it
+   through the included proxy using a documented DNS/HTTPS setup path.
+3. Restart the package and verify configuration is retained.
+4. Disconnect the internet and verify the specified local workflows still work;
+   record DNS, TLS, and identity limitations explicitly.
+5. Perform these checks without a Pangolin/NetBird server or VPS.
+6. In later integration tests, isolate provider failures from local workflows,
+   verify recovery, and never present pending operations as applied.
 
-1. A follow-up implementation plan is written against these constraints before
-   any toolchain choice.
-2. The deterministic loop (evaluate → plan → diff → apply) remains covered by
-   tests with stable, byte-identical rendered output for identical input.
-3. Default-deny is verified by an explicit test, not assumed.
-4. The open semantic questions list is carried forward and each is resolved or
-   consciously deferred in a later record.
-
-Evidence so far: `spikes/access-policy/` (PR #3) validates feasibility of the
-loop in miniature; 29 unit tests pass on Python 3.13.5 (observed 2026-12-08).
-This is spike evidence only — no production behavior is claimed.
+These are future acceptance checks. The research and 29-test Python spike do not
+constitute their completion. No deployment, license, code-reuse, or merge decision
+is made by this record.
