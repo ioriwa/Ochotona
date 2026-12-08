@@ -5,6 +5,15 @@ architecture, not a toolchain commitment.**
 
 Date: 2026-12-07 (updated 2026-12-08)
 
+Product context: Ochotona's intended distribution is one installation and web UI
+with a managed local reverse proxy included. It must support standalone local
+use without Pangolin or a VPS. This isolated spike is not that package, its
+installer, its source-of-truth decision, or its enforcement implementation.
+A local database and UI-authored configuration remain valid application choices.
+Its Python execution instructions below are for evaluating the experiment only;
+users of the eventual product should not have to assemble this tool and a proxy.
+
+
 ## Purpose
 
 Ochotona's core loop is planned as: declarative policy document →
@@ -67,8 +76,9 @@ tests/          # unittest suite (stdlib)
 
 ```sh
 python3 -m unittest discover -s tests -v
-python3 -m policy_spike plan --policy example-policy.json --state /tmp/state.json
-python3 -m policy_spike apply --policy example-policy.json --state /tmp/state.json --out /tmp/enforcement.json
+python3 -m policy_spike plan --policy example-policy.json
+python3 -m policy_spike apply --policy example-policy.json --out /tmp/ochotona-spike-enforcement.json
+python3 -m policy_spike plan --policy example-policy.json --state /tmp/ochotona-spike-enforcement.json
 ```
 
 ## Open semantic questions (spike learnings)
