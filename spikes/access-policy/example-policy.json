@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "services": [
+    { "name": "grafana", "port": 3000, "protocol": "https", "exposure": "public" },
+    { "name": "router-ui", "port": 443, "protocol": "https", "exposure": "private" }
+  ],
+  "principals": [
+    { "name": "alice", "groups": ["admins", "devs"], "networks": ["192.168.10.0/24"] },
+    { "name": "bob", "groups": ["devs"], "networks": ["192.168.10.0/24", "10.20.0.0/16"] },
+    { "name": "carol", "groups": ["viewers"], "networks": ["10.20.0.0/16"] }
+  ],
+  "rules": [
+    {
+      "id": "allow-admins-grafana",
+      "effect": "allow",
+      "principal": "admins",
+      "service": "grafana",
+      "actions": ["read", "admin"],
+      "source": "192.168.10.0/24",
+      "priority": 100
+    },
+    {
+      "id": "allow-devs-grafana-read",
+      "effect": "allow",
+      "principal": "devs",
+      "service": "grafana",
+      "actions": ["read"],
+      "source": "*",
+      "priority": 50
+    },
+    {
+      "id": "deny-viewers-grafana-write",
+      "effect": "deny",
+      "principal": "viewers",
+      "service": "grafana",
+      "actions": ["admin"],
+      "priority": 10
+    },
+    {
+      "id": "allow-bob-router-lan",
+      "effect": "allow",
+      "principal": "bob",
+      "service": "router-ui",
+      "source": "192.168.10.0/24",
+      "priority": 10
+    }
+  ]
+}
