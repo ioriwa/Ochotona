@@ -39,26 +39,26 @@ The upstream `LICENSE` states (copyright 2025 Fossorial, Inc.):
   `tsconfig.saas.json`, `esbuild.mjs`) shows the private code is compiled only
   into commercial builds.
 
-## 3. Consequences for Ochotona
+## 3. Project safeguards for reuse
 
-1. **No code copying.** Copying AGPL-3 upstream code into Ochotona would place
-   Ochotona under AGPL-3 obligations (or conflict with whatever license Phil
-   chooses). Even "small" copies are out.
-2. **No private-code reuse at all.** `server/private/` material is
-   commercially restricted; it may be read for understanding but never reused.
-3. **Analysis and patterns are usable.** Facts about architecture, schema
-   shapes, API conventions, and feature boundaries are not copyrightable
-   expression; Ochotona implements its own designs inspired by the analysis in
-   `pangolin-architecture-analysis.md`. Where an idea is closely modeled on a
-   specific upstream design, it should be implemented independently and
-   documented as inspiration, with no copied code, identifiers, or text.
-4. **AGPL as a distribution consideration.** If Ochotona ever *integrated by
-   linking* against Pangolin (rather than talking to it over its API), AGPL
-   network/copyleft implications would need review. The planned provider
-   integration model (Ochotona calls Pangolin's integration API as an external
-   service) avoids that coupling.
-5. **No license selection.** Ochotona's license remains unchosen; this note
-   explicitly does not propose one.
+1. **Keep the product independent.** Ochotona's intended package includes a
+   managed local proxy and uses optional provider integrations. This does not
+   require reimplementing established proxy or VPN components.
+2. **Review specific reuse before copying.** No upstream source was copied in
+   this research task. Future selection of a library, UI component, or source
+   file requires checking its exact license, dependencies, required notices,
+   provenance, and compatibility with the chosen project license. Record the
+   upstream revision and modifications. This note does not approve any copy.
+3. **Do not assume commercial code is reusable.** Public visibility of
+   commercially marked files does not establish a right to incorporate or
+   redistribute them. Any such use requires the applicable rights.
+4. **Distinguish integration from incorporation.** Calling a separately deployed
+   provider API and incorporating provider source have different technical and
+   licensing implications. A process/API boundary alone is not a blanket legal
+   clearance; assess the actual integration rather than promising an exemption.
+5. **Leave the license decision open.** The project license, any full fork, and
+   concrete code-reuse choices remain separate decisions for Phil. This inventory
+   supplies evidence, not a final determination of those obligations.
 
 ## 4. Unresolved reuse decisions (for Phil)
 
@@ -66,5 +66,6 @@ The upstream `LICENSE` states (copyright 2025 Fossorial, Inc.):
   paraphrased closely, and under what attribution.
 - Whether Ochotona's eventual license choice (e.g., permissive vs copyleft)
   should consider the AGPL ecosystem it plans to integrate with.
-- Whether a Pangolin *fork* is ever desirable; current position: no, integrate
-  via API instead.
+- Whether a particular upstream component is worth maintaining locally rather
+  than using a library or provider API. A full Pangolin fork is not the current
+  product direction; selected, reviewed reuse remains an option.

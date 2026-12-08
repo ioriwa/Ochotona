@@ -154,20 +154,24 @@ logging; emergency lockdown.
    Ochotona's offline-first stance.
 6. **Audit logging of access decisions** as a first-class concern.
 
-### 3.2 Should remain external integrations
+### 3.2 Components to integrate rather than reimplement
 
-- The proxy engine itself (Traefik or similar) — Ochotona orchestrates, it
-  does not replace a proven proxy.
+- The local proxy engine (Traefik or similar) should be included and managed
+  in Ochotona's normal installation. Reusing an established engine does not
+  require users to install a separate proxy product or configure another UI.
 - WireGuard/VPN data planes and client apps (Pangolin Newt/Olm, NetBird, or
   Tailscale) — integrate as providers.
-- SSO/IdP, DNS providers, certificate authorities — adapters, not built-ins.
+- SSO/IdP, DNS providers, certificate authorities — use established components
+  and explicit integrations. Their setup and offline dependencies must be
+  explained in Ochotona's unified configuration flow.
 
 ### 3.3 What Ochotona must do differently
 
-1. **Local-first source of truth.** Pangolin's truth is database rows mutated
-   by an API, with cloud as the promoted path. Ochotona's truth should be a
-   declarative document set (file-based, reviewable, git-friendly) that works
-   fully offline; the database is a cache/index, not the authority.
+1. **Local-first source of truth.** Ochotona owns a local, provider-independent
+   model edited through its web UI. A local database is compatible with this
+   requirement; file authoring/import/export is an option, not a prerequisite.
+   Pangolin or another remote provider must not become the authority required
+   for ordinary local operation. Storage selection remains open.
 2. **Plan before apply.** Pangolin blueprints mutate the DB directly with no
    diff or dry-run. Ochotona should generate a deterministic plan (desired vs
    current), show the diff, and apply only on explicit confirmation — the
@@ -185,23 +189,23 @@ logging; emergency lockdown.
    an opportunistic projection of local state, with pending-change tracking,
    never a prerequisite for local operation.
 
-### 3.4 Proposed MVP (summary; no decision records exist yet — this is a proposal)
+### 3.4 Product direction clarified after the research (2026-12-08)
 
-A local-first control-plane core:
+Phil requires an integrated product: one installation and web UI, with a managed
+local reverse proxy included. Standalone local use must work without Pangolin,
+NetBird, a VPS, or a cloud account. Multiple internal containers are acceptable;
+manual assembly of separately managed products is not the normal installation.
 
-1. Declarative config document (services + access policies), validated.
-2. Deterministic evaluation of "who can reach what, from where" with explicit
-   allow/deny semantics and priority ordering.
-3. Plan generation: desired state vs current rendered state → human-readable
-   diff; apply only writes generated enforcement config locally.
-4. A stub/local adapter (e.g., rendering a config file for an existing local
-   proxy) to prove the boundary without shipping a proxy.
-5. Provider sync (Pangolin, NetBird, DNS) explicitly **out of MVP scope**,
-   designed as an adapter interface for later.
+The first usable milestone is a local vertical slice: install Ochotona, register
+a service in the UI, persist it locally, preview and confirm local routing, and
+reach it through the included proxy. DNS/HTTPS prerequisites and offline limits
+must be explicit. Pangolin is the first intended optional remote-access provider;
+its server, account, and network requirements still need a clear setup flow.
 
-An exploratory prototype testing exactly this loop is planned as a separate,
-isolated spike (branch `takumi/access-policy-spike`) to be reviewed on its own.
-It would be a spike, not an application, and would make no architecture claims.
+The isolated policy spike is research evidence, not this application milestone.
+The earlier file-only/control-plane-only MVP outline is superseded by this
+product direction. Detailed stack, packaging, storage, and component choices
+remain proposals requiring validation.
 
 ## 4. Licensing constraints (summary)
 
@@ -212,6 +216,7 @@ Full evidence in [licensing-notes.md](licensing-notes.md). Key points:
 - 281 files under `server/private/` carry the commercial header (count at the
   pinned revision); they are not usable even under AGPL terms without a
   commercial agreement.
-- Consequently: no copying of upstream source into Ochotona, no derivative
-  work from upstream code, analysis and pattern-level reference only. Any
-  fork/derivative decision and Ochotona's own license remain Phil's decisions.
+- This research task copied no upstream source. Future reuse of specific
+  components requires a review of their exact licenses, dependencies, and
+  provenance; an independent product does not require reimplementing every
+  component. A full fork and Ochotona's own license remain separate decisions.
