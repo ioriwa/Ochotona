@@ -3,7 +3,7 @@
 Status: **Spike / exploratory prototype. Not a product, not an accepted
 architecture, not a toolchain commitment.**
 
-Date: 2026-12-13
+Date: 2026-12-07 (updated 2026-12-08)
 
 ## Purpose
 
@@ -70,6 +70,47 @@ python3 -m unittest discover -s tests -v
 python3 -m policy_spike plan --policy example-policy.json --state /tmp/state.json
 python3 -m policy_spike apply --policy example-policy.json --state /tmp/state.json --out /tmp/enforcement.json
 ```
+
+## Open semantic questions (spike learnings)
+
+These emerged while building the prototype. They are open questions for a
+future architecture decision record, not decisions, and not final semantics.
+
+1. **Hardcoded render action matrix.** `plan.py` renders over a fixed
+   `RENDER_ACTIONS = ("read", "admin")` while the policy model accepts
+   arbitrary action strings. The rendered state therefore depends on a
+   constant that the policy document does not control. A real system needs an
+   explicit action vocabulary (declared in the policy or in service
+   definitions) instead of a code-level list.
+2. **Source approximation.** Rendering evaluates each entry with the
+   principal's own network as the source address
+   (`decide(..., source=str(network.network_address))`). At request time the
+   real source is the client address, which is not known when the state is
+   rendered. The rendered state is a projection over principal networks, not
+   the enforcement truth; network-scoped rules and "source unknown" requests
+   interact in ways this spike only models loosely (see 3).
+3. **Unknown-source asymmetry.** A rule with source `*` matches even when the
+   source is unknown, while a network-scoped rule cannot match an unknown
+   source (`evaluate._source_matches`). Whether that asymmetry is the right
+   default — and how runtime "unknown source" should be represented in a
+   rendered state — is unresolved.
+4. **Rule id as semantic tie-breaker.** Remaining ties break by lexicographic
+   rule id. If ids are generated rather than authored, that tie-break is
+   effectively arbitrary. A decision record should require authored ids, or
+   treat same-priority ambiguous overlaps as a validation error instead of a
+   silent tie-break.
+5. **State file is an unvalidated contract.** `load_state_json` trusts the
+   on-disk schema; a hand-edited or corrupted state file can crash the diff or
+   mismatch silently. Versioning and schema validation of the state artifact
+   are not addressed.
+6. **No time, context, or lifecycle conditions.** The model has no expiry,
+   schedules, or request context (device posture, MFA). This spike proves the
+   minimal core only; the real semantics will need to decide how those attach
+   without breaking determinism of plan output.
+7. **Static identity snapshot.** Group membership is a flat list on each
+   principal. Real identity sources change over time; policy evaluation
+   implicitly assumes a snapshot. When and how that snapshot is taken is an
+   open operational question.
 
 ## What this spike does NOT do
 
