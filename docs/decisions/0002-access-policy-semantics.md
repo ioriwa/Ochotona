@@ -4,12 +4,12 @@ Status: Proposed
 
 Author: Takumi (automated draft for Phil's review)
 Date: 2026-12-08
-Related: ADR-0001 (local file-based source of truth), PR #3 (access policy
+Related: ADR-0001 (local, provider-independent source of truth), PR #3 (access policy
 spike, `spikes/access-policy/`), [template](template.md)
 
 ## Context
 
-ADR-0001 proposes a file-based, deterministic policy loop and defers the full
+ADR-0001 proposes locally owned state and a reviewable change loop; it defers the full
 semantic model to a follow-up record — this is that record. The spike
 (PR #3) proved the loop works in miniature (evaluate → plan → diff → apply,
 default-deny, byte-identical rendering) and surfaced seven open semantic
@@ -19,6 +19,14 @@ This record does not decide any of them. It structures each question with
 concrete options and a tentative recommendation, so Phil can accept, reject,
 or redirect them individually. Nothing here commits to an implementation,
 a stack, or a schema.
+
+## Product context
+
+Ochotona is intended as one installable product with one UI and a managed local
+reverse proxy included. Local use must work without Pangolin, NetBird, or a VPS.
+These policy questions concern part of that product, not a requirement for users
+to assemble a policy CLI and separately install a proxy. They do not select a
+storage format or replace the first integrated local service-management milestone.
 
 ## The seven questions
 
@@ -42,7 +50,8 @@ Options:
   services cannot extend it.
 
 **Tentative recommendation: A.** It keeps the policy document as the single
-self-describing truth and matches the file-first direction of ADR-0001.
+self-describing policy model. Its storage in a local database, files, or a
+deliberate combination remains open under ADR-0001.
 
 ### Q2 — Source approximation in rendered state
 
@@ -87,21 +96,27 @@ an explicit test (ADR-0001 validation criterion 3).
 
 ### Q4 — Rule id tie-breaking
 
-Remaining same-priority ties break by lexicographic rule id. If ids are
-generated, the tie-break is arbitrary.
+The spike sorts by priority, then deny before allow, then lexicographic rule id.
+IDs therefore select the reported matching rule among equal-priority rules of
+the same effect; they do not choose allow versus deny. Stable audit identity
+and changing conflict resolution are separate questions.
 
 Options:
 
 - **A. Require authored, unique, stable rule ids.** Validation rejects
-  duplicates and generated ids.
+  duplicates; authorship/provenance of an arbitrary string cannot be inferred
+  from its syntax alone.
 - **B. Treat same-priority ambiguous overlaps as validation errors.** If two
   matching rules at equal priority disagree in effect and neither is more
-  specific, refuse to evaluate rather than break the tie silently.
+  specific, refuse to evaluate. This would deliberately change the current
+  deny-wins behavior and requires a separate explicit decision; the spike has
+  no specificity ordering.
 - **C. Keep id tie-break as-is.**
 
-**Tentative recommendation: A + B.** Deterministic review matters more than
-permissive evaluation; a silent tie-break is exactly the kind of policy
-mistake the plan/diff loop exists to catch. Ambiguity should be loud.
+**Tentative recommendation: stable unique IDs for auditability; discuss B
+separately.** Do not portray the existing ID tie-break as silently granting
+access over a matching same-priority deny. Any replacement of deny-wins needs
+explicit semantics and tests.
 
 ### Q5 — State file is an unvalidated contract
 
