@@ -48,6 +48,22 @@ Pangolin and later NetBird provide optional remote connectivity. They do not own
 Ochotona's primary local configuration. Where remote infrastructure is required,
 its connection and lifecycle boundary must be visible in the shared setup flow.
 
+## Authority and controller/edge boundary
+
+The local model is the single writable authority for intended configuration.
+Optional remote systems receive an approved projection and return observations;
+this is not bidirectional synchronization of two active management databases.
+A remote provider's own database is an implementation detail of that provider,
+not Ochotona's source of truth.
+
+A dedicated controller/edge distribution is a possible evolution. Do not assume
+Pangolin or NetBird already supports moving every management dependency locally
+while leaving only relay/proxy processes remotely. Verify edition, APIs,
+authentication, control traffic, and bootstrap dependencies for each adapter.
+A management connection must not require the same unconfigured tunnel it is
+supposed to establish. Selective upstream changes are considered only after a
+concrete unsupported capability is demonstrated and reuse is reviewed.
+
 ## Change flow
 
 1. Save a user edit as desired local state.
@@ -76,6 +92,23 @@ upgrade/migration handling, and a tested backup/restore path. Details such as
 non-root execution, local control-socket access, secrets, and network exposure
 must be designed and reviewed before shipping an installer. No particular
 network exposure is authorized by this document.
+
+## Logs and emergency isolation
+
+Archive logs locally and keep a persistent, bounded delivery buffer remotely
+where the chosen components support it. Record source, event/receive times,
+delivery position, duplicates, and gaps. Separate configuration audit events from
+service access logs. Neither a live viewer nor a remote buffer guarantees
+forensic completeness after remote compromise.
+
+Emergency isolation must have a trusted local enforcement path and preserve
+local recovery access. Restrict connectors to intended targets; a provider
+account must not imply broad access to the management network. Router/firewall
+adapters are optional, capability-checked integrations, not authorization to
+change infrastructure automatically. Persist revocations so reconnection,
+backup restoration, or a replacement edge cannot silently restore old access.
+
+Detailed acceptance checks are in [synchronization.md](synchronization.md).
 
 ## Reuse strategy
 

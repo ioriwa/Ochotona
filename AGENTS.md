@@ -4,7 +4,8 @@
 
 Ochotona is an early-stage, integrated local-first application. Read
 [product requirements](docs/product.md), [architecture](docs/architecture.md), and
-[PLAN.md](PLAN.md) before proposing implementation. The README describes
+[synchronization requirements](docs/synchronization.md), and [PLAN.md](PLAN.md)
+before proposing implementation. The README describes
 planned capabilities, not implemented functionality. There is currently no
 application toolchain: do not invent build commands, test results, or completed
 integrations.

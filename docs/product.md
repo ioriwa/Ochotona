@@ -50,6 +50,44 @@ not block unrelated local work. Pending operations remain visible and cannot be
 reported as applied until verified. A local emergency action cannot guarantee
 revocation on an unreachable remote server; show that uncertainty explicitly.
 
+## Local authority and replaceable remote execution
+
+The local controller is the single authority for desired configuration. A remote
+edge/provider executes the approved projection and reports observed results;
+it is not a second independently editable authority. Do not solve offline use
+by synchronizing two writable provider databases. High availability and offline
+management are different requirements.
+
+Local, private-VPN, and public reachability are separately requested properties;
+where supported, a service may combine them. The UI must explain the actual
+boundaries and provider capabilities rather than treating a DNS entry as access
+control. Loss of external connectivity must leave local management, configured
+local routing, and already archived logs available within their tested limits.
+
+Remote infrastructure should be replaceable from local configuration, approved
+provider mappings, and a defined recovery workflow. Replacing or restoring an
+edge must not reactivate previously revoked access. The exact controller/edge
+installation modes and which upstream components they contain remain proposed;
+existing providers may require more than a proxy and tunnel process remotely.
+Verify that boundary before promising a minimal edge package.
+
+## Local logs and emergency access
+
+Keep locally archived logs available without reaching the remote provider. A
+remote collector should persistently buffer undelivered records and resume with
+bounded retention, deduplication, and visible gaps. This requires a verified
+collector/provider capability, not just a live log viewer. Do not claim a
+compromised remote host's logs are complete or trustworthy; unshipped records may
+be altered or lost. The logging stack and what is included by default remain open.
+
+Provide a local administrator/recovery path independent of external SSO. Emergency
+isolation should be enforceable at a trusted local boundary rather than relying
+solely on the remote server's cooperation. A connector should reach only the
+necessary services, not the whole management network. Optional router/firewall
+integration needs explicit capability checks, a preview, and user authorization;
+this document does not approve any real network changes. Test that isolation
+preserves local administration and record revocations that remain unconfirmed.
+
 ## Product lifecycle
 
 The supported distribution owns component versions, configuration generation,
@@ -75,6 +113,9 @@ Later milestones add DNS automation, external provider synchronization, and
 additional access-policy features. Every milestone needs observed acceptance
 results, including negative cases. A prototype that only writes an allow-list
 file is useful research, but does not satisfy the installable-product milestone.
+
+See [synchronization and failure requirements](synchronization.md) for revisions,
+deletions, outage behavior, and recovery tests.
 
 ## Open implementation choices
 

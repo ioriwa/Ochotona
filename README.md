@@ -50,7 +50,9 @@ for a selected external-access mode; setup must explain those requirements.
 
 These are product requirements and planned capabilities, **not implemented
 features**. See [product requirements](docs/product.md), the
-[proposed architecture](docs/architecture.md), and the [development plan](PLAN.md).
+[proposed architecture](docs/architecture.md),
+[synchronization and failure requirements](docs/synchronization.md), and the
+[development plan](PLAN.md).
 
 ## Why Ochotona?
 

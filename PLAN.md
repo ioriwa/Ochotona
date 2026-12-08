@@ -44,6 +44,12 @@ Implement the first remote-access adapter with capability discovery, ownership
 mapping, plan/confirmation, observed outcomes, and a guided connection flow.
 Keep required VPS/domain/account setup explicit.
 
+The local controller remains the sole desired-state authority; remote systems
+acknowledge versioned projections. Include deletion handling, stale revision
+rejection, partial failure, and restore/replacement behavior from
+[the failure-test matrix](docs/synchronization.md). Do not build bidirectional
+synchronization between two independently writable provider databases.
+
 Acceptance: local use still works without the adapter; remote outages show
 pending/error states; reconnection safely reconciles approved changes without
 duplicate resources or silent public exposure. Verify restrictions against the
@@ -54,7 +60,10 @@ specific Pangolin edition and revision supported.
 Add richer access policies, logging, emergency controls, and a later NetBird
 adapter based on actual requirements. Show which emergency revocations succeeded
 and which could not reach a remote component. Add further providers only after
-proving the capability model handles differences safely.
+proving the capability model handles differences safely. Remote log delivery needs durable
+buffering and explicit retention/loss reporting; local archives must remain
+available during outages. Provider feature support and remote resource
+requirements must be measured, not inferred from historical recommendations.
 
 Acceptance: provider substitution does not require rewriting the core service
 model or the UI; unsupported protections fail explicitly. Backups and recovery
