@@ -193,6 +193,24 @@ describe("validateSpec", () => {
     ).not.toThrow();
   });
 
+  it("rejects dotted-quad-looking hosts with leading-zero octets (R5-4)", () => {
+    // Review-5 R5-4: 010.1.1.1-style hosts are ambiguous (octal vs decimal
+    // depending on the parser); fail-closed, they are refused instead of
+    // interpreted. Decimal equivalents and hostnames remain accepted.
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "010.1.1.1", port: 80 } }),
+    ).toThrow(/leading-zero octet/);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "192.168.001.1", port: 80 } }),
+    ).toThrow(/leading-zero octet/);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "0.0.0.0", port: 80 } }),
+    ).not.toThrow();
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "10.1.1.1", port: 80 } }),
+    ).not.toThrow();
+  });
+
   it("rejects unknown upstream protocols", () => {
     expect(() =>
       validateSpec({ ...validSpec, upstream: { host: "h", port: 80, protocol: "ftp" } }),

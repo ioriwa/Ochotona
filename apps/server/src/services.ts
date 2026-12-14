@@ -73,12 +73,21 @@ export function validateSpec(spec: unknown): ServiceSpec {
   // (e.g. 999.999.999.999) instead of accepting them as "hostnames". Such
   // text is never a resolvable name and only creates parser divergence
   // between whatever resolves it and the rendered backend URL.
+  // Leading-zero octets (e.g. 010.1.1.1) are rejected as well
+  // (review-5 R5-4): parsers disagree on whether they are octal or decimal,
+  // so the text is ambiguous by construction. Consistent with the
+  // fail-closed choice above, ambiguity is refused, not interpreted.
   const labels = host.split(".");
   if (labels.length === 4 && labels.every((l) => /^\d+$/.test(l))) {
     for (const octet of labels) {
       if (Number(octet) > 255) {
         throw new ValidationError(
           `upstream.host '${host}' looks like an IPv4 address but contains an octet above 255`,
+        );
+      }
+      if (octet.length > 1 && octet.startsWith("0")) {
+        throw new ValidationError(
+          `upstream.host '${host}' looks like an IPv4 address but has a leading-zero octet '${octet}'; octal-style notation is ambiguous between parsers — use decimal (e.g. 10.1.1.1) or a hostname`,
         );
       }
     }
