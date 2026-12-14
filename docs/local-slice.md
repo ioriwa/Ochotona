@@ -25,8 +25,9 @@ verified; never vendored or forked):
   never silently dropped.
 
 Not in this slice: DNS automation, TLS certificate issuance, Pangolin or any
-remote provider, log archiving, and emergency isolation. These are later
-milestones in PLAN.md.
+remote provider, log archiving, and remote-component emergency reachability.
+Local emergency revocation and its recovery path are implemented (see below);
+revoking exposure on remote components remains a later milestone in PLAN.md.
 
 Component updates are covered by an in-app lifecycle (catalog exposure,
 plan → confirm → apply with observed result) on top of this slice; see
@@ -172,11 +173,62 @@ resurrect removed access beyond what the backup itself contains — but an
 the plan after restoring and before applying. Restart the application after a
 restore.
 
+Restoring a backup taken **before** an emergency revocation does not silently
+un-revoke: live revocations are carried forward into the restored database,
+the revoked routers stay out of the re-rendered configuration, and the restore
+report lists every carried-forward revocation as an explicit warning
+(re-exposure still requires the recovery flow below).
+
+## Emergency revocation and recovery (runbook)
+
+Local scope only: this removes a service's routing from the managed local
+proxy. It does **not** revoke exposure on remote components (provider
+adapters); that remains a later milestone.
+
+**Revoke immediately** (emergency actions skip the plan/confirm round-trip on
+purpose; the intent flag is explicit and distinct from normal delete):
+
+```bash
+curl -sS -b "$COOKIE" -X POST http://127.0.0.1:8317/api/services/<id>/revoke \
+  -H 'content-type: application/json' -d '{"emergency": true}'
+```
+
+What happens, in order: the service is marked revoked (durable desired state),
+its router is removed from the rendered dynamic configuration (atomic write),
+and the proxy is then **observed** — the response reports a per-service
+outcome:
+
+- `succeeded` — the proxy API confirmed the router is no longer enabled.
+- `pending` — the proxy API was unreachable; the removal is persisted but not
+  observed. Never reported as revoked-in-proxy.
+- `failed` — the proxy API is reachable but still serves the router.
+
+A partially confirmed revocation returns HTTP 502 with the honest per-service
+records; the operation row keeps them for audit. Multiple services can be
+revoked in one operation via `serviceIds` (must include the path id); each
+service gets its own observed outcome.
+
+**Recover** (explicit confirmation required; recovery alone re-exposes
+nothing):
+
+```bash
+curl -sS -b "$COOKIE" -X POST http://127.0.0.1:8317/api/services/<id>/recover \
+  -H 'content-type: application/json' -d '{"confirm": true}'
+```
+
+Recovery clears the revoked marker and returns the service to `draft`. The
+service reappears in the next plan as an access-expanding change; re-exposure
+happens only through the normal plan → confirm-token → apply flow with the
+observed proxy state. There is no silent re-exposure path.
+
+**Audit:** `GET /api/revoke-history` lists revocation and recovery operations
+with timestamps, per-service observed outcomes, and errors.
+
 ## Verification status (honest separation)
 
-### Observed in the development sandbox (2026-12-14; suite re-run on the current head)
+### Observed in the development sandbox (2026-12-14; suite re-run 2026-12-15 on the current head)
 
-- 149 server unit/integration tests pass (`npx vitest run` in `apps/server`),
+- 166 server unit/integration tests pass (`npx vitest run` in `apps/server`),
   5 web api-client smoke tests pass (`npx vitest run` in `apps/web`),
   plus 14 offline checks in `scripts/test-qualify-candidate.sh`:
   renderer, spec validation incl. reachability refusal, bare-hostname
@@ -226,6 +278,12 @@ restore.
   restart+traffic sequence is part of the untested demo above.
 - **DNS/HTTPS behavior**: prerequisites documented; no DNS server or
   certificate flow is implemented, so nothing is claimed.
+- **Emergency revocation against a live proxy process**: the revoke/recovery
+  flow is implemented and covered by offline tests with an injected fixture
+  proxy (observed-confirmation semantics, partial failures, recovery
+  confirmation, restore carry-forward). The removal has not been exercised
+  against the real Traefik process with live traffic, for the same sandbox
+  reasons as above; the runbook above describes the intended operation.
 
 These gaps are environment-imposed, not optional extras. Nothing above the
 "Observed" list should be treated as working until the demo script has been
