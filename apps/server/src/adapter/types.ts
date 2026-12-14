@@ -63,6 +63,9 @@ export interface ResourceProjection {
  * mapped resources only; ownership of unrelated provider objects is never
  * inferred. Stored locally (see ownership.ts); the provider never owns this
  * mapping.
+ *
+ * A non-`active` record is not authoritative for creates/updates: reconcile
+ * retries the pending removal and may reuse `remoteId` only for that removal.
  */
 export interface OwnershipRecord {
   localId: LocalResourceId;
@@ -70,6 +73,11 @@ export interface OwnershipRecord {
   remoteId: RemoteResourceId;
   /** Revision of the projection the provider last acknowledged. */
   projectionRevision: ProjectionRevision;
+  /**
+   * Non-`active` states are not authoritative: no create/update may reuse the
+   * mapping until the pending removal is observed or a fresh explicit
+   * confirmation re-establishes it (revoked->active).
+   */
   state: OwnershipState;
   updatedAt: string;
 }
@@ -77,7 +85,12 @@ export interface OwnershipRecord {
 export type OwnershipState =
   /** Mapping established and projection acknowledged at projectionRevision. */
   | "active"
-  /** Locally revoked; the remote resource must be removed, not reused. */
+  /**
+   * Locally revoked; the remote resource must be removed, not reused. A
+   * revoked mapping stays authoritative until a fresh explicit confirmation
+   * re-establishes it — a desired projection alone never revives it, and a
+   * reconcile retries the failed removal.
+   */
   | "revoked"
   /**
    * A deletion was attempted but could not be confirmed (e.g. provider
@@ -241,7 +254,10 @@ export interface RemoteAccessAdapter {
   /**
    * Diff local desired state against the ownership mapping and the observed
    * remote state into a plan. `ownership` is the local mapping; the provider
-   * never supplies it.
+   * never supplies it. Non-active mappings (revoked, deletion-pending) are
+   * excluded from the create/update path: the plan retries their pending
+   * removal instead, and revoked->active requires a fresh explicit
+   * confirmation (never a plain revision bump).
    */
   plan(
     desired: ResourceProjection[],
@@ -269,10 +285,12 @@ export interface RemoteAccessAdapter {
   /**
    * Full desired-state reconciliation: create missing projections, update
    * changed ones, delete owned resources no longer desired (including
-   * previously failed removals). `ownership` is the local mapping; the
-   * provider never supplies it. Access-expanding changes are applied only
-   * when `confirmToken` covers the derived plan; otherwise they are reported
-   * as skipped, never applied silently.
+   * previously failed removals and revoked mappings whose remote resource
+   * still exists). `ownership` is the local mapping; the provider never
+   * supplies it. Access-expanding changes are applied only when `confirmToken`
+   * covers the derived plan; otherwise they are reported as skipped, never
+   * applied silently. A revoked mapping is never revived by reconciliation;
+   * re-establishing it requires a fresh explicit confirmation.
    */
   reconcile(
     desired: ResourceProjection[],

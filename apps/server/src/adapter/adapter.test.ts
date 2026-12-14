@@ -294,6 +294,105 @@ describe("confirmation and public exposure", () => {
   });
 });
 
+describe("revocation authority", () => {
+  /** Revoke during an outage so the remote removal stays failed. */
+  async function revokeDuringOutage(localId: string) {
+    provider.faults.outage = true;
+    const lockdown = await revokeProjection(provider, store, [localId]);
+    expect(lockdown.outcomes[0].status).toBe("failed");
+    expect(store.get(localId)?.state).toBe("revoked");
+    provider.faults.outage = false;
+  }
+
+  it("retries the failed removal of a revoked mapping even while it is still desired", async () => {
+    await confirmAndApply([fixtureProjection("svc-a", 1)]);
+    await revokeDuringOutage("svc-a");
+    // The resource is still desired, but the revoked mapping is authoritative:
+    // reconcile retries the removal instead of silently ignoring it.
+    const reconciled = await reconcileProjection(provider, store, [
+      fixtureProjection("svc-a", 1),
+    ]);
+    const outcome = reconciled.outcomes.find((o) => o.localId === "svc-a");
+    expect(outcome?.kind).toBe("delete");
+    expect(outcome?.status).toBe("applied");
+    expect(store.get("svc-a")).toBeUndefined();
+    const observed = await provider.observe();
+    expect(observed.owned).toHaveLength(0);
+  });
+
+  it("records an honest pending failure while the revoked removal keeps failing", async () => {
+    await confirmAndApply([fixtureProjection("svc-a", 1)]);
+    provider.faults.outage = true;
+    await revokeProjection(provider, store, ["svc-a"]);
+    // Still unreachable during reconciliation: the removal retry is attempted
+    // and recorded, never dropped.
+    const reconciled = await reconcileProjection(provider, store, [
+      fixtureProjection("svc-a", 1),
+    ]);
+    const outcome = reconciled.outcomes.find((o) => o.localId === "svc-a");
+    expect(outcome?.kind).toBe("delete");
+    expect(outcome?.status).toBe("pending");
+    expect(reconciled.record.status).toBe("pending");
+    expect(store.get("svc-a")?.state).toBe("revoked");
+    // The retry stays queued: once reachable, the removal is applied.
+    provider.faults.outage = false;
+    const retried = await reconcileProjection(provider, store, [
+      fixtureProjection("svc-a", 1),
+    ]);
+    expect(
+      retried.outcomes.find((o) => o.localId === "svc-a")?.status,
+    ).toBe("applied");
+    expect(store.get("svc-a")).toBeUndefined();
+  });
+
+  it("refuses to revive a revoked mapping on a plain revision bump", async () => {
+    await confirmAndApply([fixtureProjection("svc-a", 1)]);
+    const remoteId = store.get("svc-a")!.remoteId;
+    await revokeDuringOutage("svc-a");
+    // A newer revision with the resource still desired must not produce an
+    // unconfirmed update that reuses the remoteId and springs the mapping
+    // back to active; the removal is retried instead.
+    const result = await reconcileProjection(provider, store, [
+      fixtureProjection("svc-a", 2),
+    ]);
+    const outcome = result.outcomes.find((o) => o.localId === "svc-a");
+    expect(outcome?.kind).toBe("delete");
+    expect(outcome?.status).toBe("applied");
+    expect(store.get("svc-a")).toBeUndefined();
+    const observed = await provider.observe();
+    expect(observed.owned.map((o) => o.remoteId)).not.toContain(remoteId);
+  });
+
+  it("keeps access-expanding revivals skipped without a fresh confirmation", async () => {
+    await confirmAndApply([
+      fixtureProjection("svc-a", 1, { accessExpanding: true }),
+    ]);
+    await revokeDuringOutage("svc-a");
+    // After the observed removal, a plain reconciliation of an access-
+    // expanding desired state is skipped; only an explicit confirmation may
+    // re-establish it.
+    const removed = await reconcileProjection(provider, store, [
+      fixtureProjection("svc-a", 2, { accessExpanding: true }),
+    ]);
+    expect(
+      removed.outcomes.find((o) => o.kind === "delete")?.status,
+    ).toBe("applied");
+    const skipped = await reconcileProjection(provider, store, [
+      fixtureProjection("svc-a", 2, { accessExpanding: true }),
+    ]);
+    expect(skipped.outcomes[0].status).toBe("skipped");
+    expect(skipped.record.status).toBe("pending");
+    const observed = await provider.observe();
+    expect(observed.owned).toHaveLength(0); // nothing silently re-published
+    // An explicit fresh confirmation re-establishes the resource.
+    const confirmed = await confirmAndApply([
+      fixtureProjection("svc-a", 2, { accessExpanding: true }),
+    ]);
+    expect(confirmed.outcomes[0].status).toBe("applied");
+    expect(store.get("svc-a")?.state).toBe("active");
+  });
+});
+
 describe("status summarization", () => {
   it("derives completed/partial/failed/pending from outcomes", () => {
     const base = { localId: "x", remoteId: "r", kind: "create" as const, revision: 1 };

@@ -111,6 +111,20 @@ export class SyntheticFixtureProvider implements RemoteAccessAdapter {
         });
         continue;
       }
+      // Non-active mappings (revoked, deletion-pending) are not authoritative:
+      // never produce an update that reuses the mapping, and retry the pending
+      // removal instead (revoked->active needs a fresh explicit confirmation,
+      // never a plain revision bump).
+      if (mapping.state !== "active") {
+        changes.push({
+          kind: "delete",
+          localId: d.localId,
+          remoteId: mapping.remoteId,
+          projection: null,
+          accessExpanding: false,
+        });
+        continue;
+      }
       const held = mapping.remoteId ? observedByRemote.get(mapping.remoteId) : undefined;
       if (!held || held.revision < d.revision) {
         changes.push({
@@ -127,6 +141,9 @@ export class SyntheticFixtureProvider implements RemoteAccessAdapter {
     // bookkeeping lives in the ownership mapping, not just here).
     for (const o of ownership) {
       if (desiredLocalIds.has(o.localId)) continue;
+      // Non-active mappings that are still desired already emitted their
+      // pending-removal retry above; here they are retried like any other
+      // deferred deletion.
       changes.push({
         kind: "delete",
         localId: o.localId,

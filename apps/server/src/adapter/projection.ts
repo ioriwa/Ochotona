@@ -13,6 +13,10 @@
  * - Failed deletions become durable `deletion-pending` bookkeeping and are
  *   retried by the next reconcile; the mapping is only cleared on an observed
  *   removal.
+ * - A revoked mapping is authoritative: reconcile retries the failed remote
+ *   removal and never revives it. revoked->active happens only when the
+ *   removal was observed and a fresh explicit confirmation re-establishes the
+ *   resource — never from a plain revision bump or an old approved operation.
  * - Reconciliation replays approved desired state only; it never re-issues
  *   confirmation tokens. Access-expanding changes are applied only with a
  *   confirmation covering them, so reconnection cannot silently publish.
@@ -73,11 +77,12 @@ export async function applyConfirmedProjection(
 /**
  * Full desired-state reconciliation with durable deletion bookkeeping. Safe
  * to call repeatedly, including right after a reconnection: applied results
- * update revisions, failed deletions stay `deletion-pending`, and pending
- * outcomes are simply retried — no duplicate resources are created because
- * changes are derived from the ownership mapping and observed state, not from
- * an event queue. `confirmToken` (optional) must cover the derived plan for
- * access-expanding changes to be applied; otherwise they are skipped.
+ * update revisions, failed deletions stay `deletion-pending`, revoked
+ * mappings get their failed removal retried, and pending outcomes are simply
+ * retried — no duplicate resources are created because changes are derived
+ * from the ownership mapping and observed state, not from an event queue.
+ * `confirmToken` (optional) must cover the derived plan for access-expanding
+ * changes to be applied; otherwise they are skipped.
  */
 export async function reconcileProjection(
   adapter: RemoteAccessAdapter,
@@ -122,11 +127,14 @@ export async function revokeProjection(
 
 /**
  * Fold observed outcomes into the ownership mapping:
- * - applied create/update → mapping advanced to the observed revision;
+ * - applied create/update → mapping advanced to the observed revision, but
+ *   only when the existing mapping is `active` or absent; a stale/foreign
+ *   result for a revoked or deletion-pending mapping never springs it back
+ *   to active (revoked->active needs a fresh explicit confirmation);
  * - stale → ignored (the newer revision keeps ownership);
  * - applied delete → mapping removed (observed removal);
  * - failed/pending delete → mapping kept as `deletion-pending` so the next
- *   reconcile retries the removal.
+ *   reconcile retries the removal; an explicit revocation stays `revoked`.
  */
 function foldOutcomes(
   store: OwnershipStore,
@@ -155,6 +163,14 @@ function foldOutcomes(
       continue;
     }
     if (o.status !== "applied" || !o.remoteId) continue;
+    const existing = store.get(o.localId);
+    if (existing && existing.state !== "active") {
+      // A revoked or deletion-pending mapping is not authoritative: an
+      // applied result must not reactivate it or reuse its remoteId. The
+      // pending removal stays queued for the next reconcile; reviving the
+      // resource requires a fresh explicit confirmation.
+      continue;
+    }
     applyOwnershipUpdate(store, {
       localId: o.localId,
       providerId,
