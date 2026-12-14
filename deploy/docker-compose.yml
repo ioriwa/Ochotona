@@ -39,7 +39,7 @@ services:
   traefik:
     image: docker.io/library/traefik@sha256:46854f008e3e93eddbaaa5c8becee4e69cae62a019455f155a4c995e8263c429
     command:
-      - --config=/shared/traefik/traefik-static.yaml
+      - --configfile=/shared/traefik/traefik-static.yaml
     volumes:
       - traefik-config:/shared/traefik
     ports:

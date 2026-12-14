@@ -74,11 +74,17 @@ Just like a pika prepares for challenging conditions, Ochotona aims to keep your
 
 ## Project status
 
-Ochotona is currently in the early planning and development phase. The integrated
-product experience is the agreed direction. Component choices,
+Ochotona is in the early development phase. A first **local vertical slice** is
+implemented on the `takumi/local-vertical-slice` branch (pending review): one
+installation with a web UI, service management with explicit plan/confirm/apply,
+a managed original Traefik artifact, SQLite persistence, and a backup/restore
+path. It is not a released product yet. See the
+[local slice runbook](docs/local-slice.md) for what runs, how, and what has
+and has not been verified. Everything else below remains planned.
+
+The integrated product experience is the agreed direction. Component choices,
 application stack, storage format, integrations, and packaging details still
-need validation. This repository does not yet provide an installable product;
-there is no supported installation command or deployment bundle.
+need validation beyond the first slice.
 
 ## Contributing
 

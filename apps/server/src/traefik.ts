@@ -122,7 +122,7 @@ export class TraefikManager {
       if (!fs.existsSync(dynamicPath)) {
         fs.writeFileSync(dynamicPath, "http:\n  routers: {}\n  services: {}\n");
       }
-      this.child = spawn(binaryPath, ["--config", staticPath], {
+      this.child = spawn(binaryPath, ["--configfile", staticPath], {
         stdio: "ignore",
         detached: false,
       });
