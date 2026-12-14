@@ -1,0 +1,17 @@
+# Dependencies and build output
+node_modules/
+apps/*/dist/
+
+# Local runtime state (databases, component artifacts, backups)
+.ochotona/
+.demo-state/
+*.db
+*.db-wal
+*.db-shm
+
+# Python bytecode (from tooling)
+__pycache__/
+*.pyc
+
+# Editors/OS
+.DS_Store

@@ -1,0 +1,189 @@
+import crypto from "node:crypto";
+import type Database from "better-sqlite3";
+import type { Service, ServiceSpec } from "./types.js";
+import { currentRevision, nextRevision } from "./db.js";
+
+const NAME_RE = /^[a-z0-9](-?[a-z0-9])*$/;
+
+export class ValidationError extends Error {}
+
+export function validateSpec(spec: unknown): ServiceSpec {
+  if (typeof spec !== "object" || spec === null) {
+    throw new ValidationError("Service spec must be an object");
+  }
+  const s = spec as Record<string, unknown>;
+  const name = s.name;
+  if (typeof name !== "string" || !NAME_RE.test(name) || name.length > 63) {
+    throw new ValidationError(
+      "name must be a DNS label: lowercase letters, digits, optional hyphens between alphanumerics, max 63 chars",
+    );
+  }
+  const upstream = s.upstream as Record<string, unknown> | undefined;
+  if (typeof upstream !== "object" || upstream === null) {
+    throw new ValidationError("upstream must be an object");
+  }
+  const host = upstream.host;
+  if (
+    typeof host !== "string" ||
+    host.length === 0 ||
+    /\s/.test(host) ||
+    host.includes("/")
+  ) {
+    throw new ValidationError("upstream.host must be a non-empty hostname or IP without spaces or path");
+  }
+  const port = upstream.port;
+  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new ValidationError("upstream.port must be an integer between 1 and 65535");
+  }
+  const protocol = upstream.protocol ?? "http";
+  if (protocol !== "http" && protocol !== "https") {
+    throw new ValidationError("upstream.protocol must be 'http' or 'https'");
+  }
+  const reachability = s.reachability ?? "local";
+  if (reachability !== "local") {
+    // Explicit refusal of protections this slice cannot enforce.
+    throw new ValidationError(
+      `reachability '${String(reachability)}' is not supported by this installation. Only 'local' is enforced; Ochotona refuses requested reachability it cannot guarantee instead of silently dropping it.`,
+    );
+  }
+  return {
+    name,
+    upstream: { host, port, protocol },
+    reachability: "local",
+  };
+}
+
+interface ServiceRow {
+  id: string;
+  name: string;
+  upstream_host: string;
+  upstream_port: number;
+  upstream_protocol: string;
+  reachability: string;
+  desired_revision: number;
+  applied_revision: number | null;
+  status: string;
+  last_error: string | null;
+  deleted: number;
+  created_at: string;
+  updated_at: string;
+}
+
+function rowToService(row: ServiceRow): Service {
+  return {
+    id: row.id,
+    spec: {
+      name: row.name,
+      upstream: {
+        host: row.upstream_host,
+        port: row.upstream_port,
+        protocol: row.upstream_protocol as ServiceSpec["upstream"]["protocol"],
+      },
+      reachability: row.reachability as ServiceSpec["reachability"],
+    },
+    desiredRevision: row.desired_revision,
+    appliedRevision: row.applied_revision,
+    status: row.status as Service["status"],
+    lastError: row.last_error,
+    deleted: row.deleted === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listServices(db: Database.Database, includeDeleted = false): Service[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM services ${includeDeleted ? "" : "WHERE deleted = 0"} ORDER BY name`,
+    )
+    .all() as ServiceRow[];
+  return rows.map(rowToService);
+}
+
+export function getService(db: Database.Database, id: string): Service | null {
+  const row = db.prepare("SELECT * FROM services WHERE id = ?").get(id) as
+    | ServiceRow
+    | undefined;
+  return row ? rowToService(row) : null;
+}
+
+export function createService(db: Database.Database, spec: ServiceSpec): Service {
+  const existing = db
+    .prepare("SELECT id FROM services WHERE name = ? AND deleted = 0")
+    .get(spec.name);
+  if (existing) {
+    throw new ValidationError(`A service named '${spec.name}' already exists`);
+  }
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const rev = nextRevision(db);
+  db.prepare(
+    `INSERT INTO services (id, name, upstream_host, upstream_port, upstream_protocol,
+      reachability, desired_revision, applied_revision, status, last_error, deleted,
+      created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'draft', NULL, 0, ?, ?)`,
+  ).run(id, spec.name, spec.upstream.host, spec.upstream.port, spec.upstream.protocol, spec.reachability, rev, now, now);
+  return getService(db, id)!;
+}
+
+export function updateService(
+  db: Database.Database,
+  id: string,
+  spec: ServiceSpec,
+): Service {
+  const existing = getService(db, id);
+  if (!existing) throw new ValidationError(`Service ${id} not found`);
+  const nameTaken = db
+    .prepare("SELECT id FROM services WHERE name = ? AND deleted = 0 AND id != ?")
+    .get(spec.name, id);
+  if (nameTaken) {
+    throw new ValidationError(`A service named '${spec.name}' already exists`);
+  }
+  const rev = nextRevision(db);
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE services SET name = ?, upstream_host = ?, upstream_port = ?,
+      upstream_protocol = ?, reachability = ?, desired_revision = ?, status = 'draft',
+      updated_at = ? WHERE id = ?`,
+  ).run(spec.name, spec.upstream.host, spec.upstream.port, spec.upstream.protocol, spec.reachability, rev, now, id);
+  return getService(db, id)!;
+}
+
+/** Soft-delete: the record is kept for audit and durable deletion bookkeeping. */
+export function deleteService(db: Database.Database, id: string): Service {
+  const existing = getService(db, id);
+  if (!existing) throw new ValidationError(`Service ${id} not found`);
+  const rev = nextRevision(db);
+  const now = new Date().toISOString();
+  db.prepare(
+    "UPDATE services SET deleted = 1, desired_revision = ?, status = 'draft', updated_at = ? WHERE id = ?",
+  ).run(rev, now, id);
+  return getService(db, id)!;
+}
+
+/** Mark a service's desired revision as observed applied. */
+export function markApplied(
+  db: Database.Database,
+  id: string,
+  revision: number,
+  failed?: string,
+): void {
+  const now = new Date().toISOString();
+  if (failed) {
+    db.prepare(
+      "UPDATE services SET status = 'error', last_error = ?, updated_at = ? WHERE id = ?",
+    ).run(failed, now, id);
+  } else {
+    db.prepare(
+      "UPDATE services SET status = 'applied', applied_revision = ?, last_error = NULL, updated_at = ? WHERE id = ?",
+    ).run(revision, now, id);
+  }
+}
+
+export function markPending(db: Database.Database, ids: string[]): void {
+  const now = new Date().toISOString();
+  const stmt = db.prepare(
+    "UPDATE services SET status = 'pending', updated_at = ? WHERE id = ?",
+  );
+  for (const id of ids) stmt.run(now, id);
+}
