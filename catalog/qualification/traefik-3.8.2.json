@@ -1,0 +1,51 @@
+{
+  "component": "traefik",
+  "version": "3.8.2",
+  "platform": "linux_amd64",
+  "appVersionQualifying": "0.1.0",
+  "startedAt": "2026-12-14T12:52:23.031Z",
+  "checks": [
+    {
+      "name": "catalog revision valid",
+      "passed": true,
+      "detail": "revision 2026-12-14.1"
+    },
+    {
+      "name": "candidate present in catalog",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "artifact metadata present",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "artifact downloaded",
+      "passed": true,
+      "detail": "catalog/cache/traefik_v3.8.2_linux_amd64.tar.gz (60312353 bytes)"
+    },
+    {
+      "name": "sha256 matches catalog metadata",
+      "passed": true,
+      "detail": "f2e544f0d445b084085cedde63385810ad28713edecbc6f37969bceb7f407b34"
+    },
+    {
+      "name": "sha256 matches upstream release checksums",
+      "passed": true,
+      "detail": "f2e544f0d445b084085cedde63385810ad28713edecbc6f37969bceb7f407b34"
+    },
+    {
+      "name": "binary extracted and executes",
+      "passed": true,
+      "detail": "reports 3.8.2"
+    },
+    {
+      "name": "configuration loads without errors",
+      "passed": true,
+      "detail": "no errors, configuration confirmed in log"
+    }
+  ],
+  "passed": true,
+  "finishedAt": "2026-12-14T12:52:31.024Z"
+}

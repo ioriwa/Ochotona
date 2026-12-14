@@ -2,10 +2,26 @@
 
 ## Project and scope
 
-Ochotona is an early-stage, local-first access control plane. The README describes
+Ochotona is an early-stage, integrated local-first application. Read
+[product requirements](docs/product.md), [architecture](docs/architecture.md), and
+[synchronization requirements](docs/synchronization.md), and [PLAN.md](PLAN.md)
+before proposing implementation. The README describes
 planned capabilities, not implemented functionality. There is currently no
 application toolchain: do not invent build commands, test results, or completed
 integrations.
+
+Deliver one product installation and web UI with a managed local reverse proxy
+included. Internal adapters and multiple containers do not imply that users must
+install each component separately. Pangolin and NetBird are optional external
+integrations; standalone local use must not require either. Local-first does not
+require hand-edited files or prohibit a local database.
+
+Read [component lifecycle and upstream compatibility](docs/updates.md). Install
+and manage original upstream artifacts rather than vendoring/forking proxy or
+provider server code merely for packaging. Compatible component updates must
+not inherently require an Ochotona application release: automate qualification
+and independently version update metadata. Preserve the distinction between
+upstream behavior improvements and new native Ochotona UI/policy semantics.
 
 Preserve local operation without mandatory cloud connectivity, explicit consent
 before publishing services, and separation of local access from remote

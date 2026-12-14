@@ -1,0 +1,56 @@
+{
+  "catalogVersion": 1,
+  "revision": "2026-12-14.1",
+  "generatedAt": "2026-12-14T14:00:00Z",
+  "components": {
+    "traefik": {
+      "3.8.1": {
+        "status": "qualified",
+        "platforms": {
+          "linux_amd64": {
+            "url": "https://github.com/traefik/traefik/releases/download/v3.8.1/traefik_v3.8.1_linux_amd64.tar.gz",
+            "sha256": "555c207423f39f74acc204f5e791b64e953959c6b9394c62a144361a259fdc40"
+          }
+        },
+        "group": "local-proxy",
+        "constraints": {
+          "minAppVersion": "0.1.0"
+        },
+        "qualification": "catalog/qualification/traefik-3.8.1.json"
+      },
+      "3.8.2": {
+        "status": "qualified",
+        "platforms": {
+          "linux_amd64": {
+            "url": "https://github.com/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz",
+            "sha256": "f2e544f0d445b084085cedde63385810ad28713edecbc6f37969bceb7f407b34"
+          }
+        },
+        "group": "local-proxy",
+        "constraints": {
+          "minAppVersion": "0.1.0"
+        },
+        "qualification": "catalog/qualification/traefik-3.8.2.json"
+      },
+      "3.99.0": {
+        "status": "withheld",
+        "platforms": {
+          "linux_amd64": {
+            "url": "https://github.com/traefik/traefik/releases/download/v3.99.0/traefik_v3.99.0_linux_amd64.tar.gz",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        },
+        "group": "local-proxy",
+        "constraints": {
+          "notes": "Synthetic negative-test entry: version does not exist upstream. Qualification must fail and withhold it; it exists to exercise the failure path, not to describe a real release."
+        },
+        "withheldReason": "artifact download failed"
+      }
+    }
+  },
+  "groups": {
+    "local-proxy": [
+      "traefik"
+    ]
+  }
+}

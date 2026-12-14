@@ -1,0 +1,25 @@
+# Dependencies and build output
+node_modules/
+apps/*/dist/
+
+# Local runtime state (databases, component artifacts, backups)
+.ochotona/
+.demo-state/
+.component-demo-state/
+*.db
+*.db-wal
+*.db-shm
+
+# Compatibility catalog runtime artifacts (qualification records are committed)
+catalog/cache/
+catalog.cache.json
+
+# Python bytecode (from tooling)
+__pycache__/
+*.pyc
+
+# Editors/OS
+.DS_Store
+# Demo run logs
+.demo-state-server.log
+.component-demo-state-server.log

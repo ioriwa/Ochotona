@@ -1,0 +1,65 @@
+# Ochotona supported installation bundle (Compose packaging candidate).
+#
+# One product, two components:
+#   - ochotona: application backend + web UI (built from this repository)
+#   - traefik:  the original official upstream proxy artifact, pinned by digest
+#
+# The proxy image reference below is pinned to the linux/amd64 manifest digest
+# reported by the Docker Hub API for traefik:3.8.2 on 2026-12-14. That digest
+# was NOT pulled or verified in the development sandbox (no container runtime
+# was available there); verify it on a host with a Docker daemon before
+# treating it as installation evidence. Component version updates follow the
+# independently versioned compatibility catalog, not application releases.
+name: ochotona
+
+services:
+  ochotona:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      OCHOTONA_STATE_DIR: /var/lib/ochotona
+      OCHOTONA_PROXY_MODE: external
+      OCHOTONA_PROXY_CONFIG_DIR: /shared/traefik
+      OCHOTONA_PROXY_API_BIND: traefik
+      OCHOTONA_PROXY_API_PORT: "9317"
+      # The traefik container must listen on an address reachable from the
+      # container network, so the rendered static config binds 0.0.0.0
+      # *inside* the containers. Host exposure remains loopback-only via the
+      # 127.0.0.1 port mapping on the traefik service below; changing that
+      # mapping is a separate, explicit access decision.
+      #
+      # Ochotona enforces local-only binds in code: any non-loopback bind
+      # requires this explicit opt-in and is then reported as non-local in
+      # the status API and web UI (the startup warning is expected here).
+      # Removing the opt-in makes startup refuse the non-loopback binds.
+      OCHOTONA_ALLOW_NONLOCAL_BINDS: "1"
+      OCHOTONA_PROXY_BIND: 0.0.0.0
+      # Bind the UI to a local address by default. Publishing it publicly is
+      # an explicit, separate decision; do not add port mappings blindly.
+      OCHOTONA_UI_BIND: 0.0.0.0
+      OCHOTONA_UI_PORT: "8317"
+    volumes:
+      - ochotona-state:/var/lib/ochotona
+      - traefik-config:/shared/traefik
+    ports:
+      - "127.0.0.1:8317:8317"
+    depends_on:
+      - traefik
+    restart: unless-stopped
+
+  traefik:
+    image: docker.io/library/traefik@sha256:46854f008e3e93eddbaaa5c8becee4e69cae62a019455f155a4c995e8263c429
+    command:
+      - --configfile=/shared/traefik/traefik-static.yaml
+    volumes:
+      - traefik-config:/shared/traefik
+    ports:
+      # Local-only binding. Changing this to 0.0.0.0 publishes services and
+      # is an explicit access decision outside this bundle.
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+volumes:
+  ochotona-state:
+  traefik-config:

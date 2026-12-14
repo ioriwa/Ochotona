@@ -8,26 +8,59 @@
 
 ---
 
-Ochotona is an open-source, local-first control plane for managing access to your self-hosted infrastructure.
+Ochotona is an independent, local-first application for managing self-hosted
+services and their local and remote accessibility.
 
-It aims to unify local reverse proxies, remote access, VPNs, and DNS management in a single interface — without making your homelab dependent on an external server or cloud service.
+The product goal is **one installation, one web interface, and a managed local
+reverse proxy included in the package**. Users should not have to install and
+connect a controller, a proxy, and several management dashboards themselves.
+The supported setup provisions original upstream artifacts automatically;
+Ochotona does not need to contain or fork the proxy/provider source code.
 
-## The idea
+## One product, optional external access
 
-Your homelab should remain under your control, even when your internet connection goes down.
+Install Ochotona, add a service, and choose how it should be reachable. Ochotona
+should manage the required local components and show proposed access changes
+before applying them. Its package may contain multiple processes or containers;
+they share an installation, configuration, update, and backup workflow.
+Component updates have an independent lifecycle: a compatible upstream release
+should pass automated qualification and become installable without a new
+Ochotona application release. New native UI or policy semantics can still require
+integration changes. See [component updates](docs/updates.md).
 
-Ochotona aims to let you define your services once, decide how they should be accessible, and automatically synchronize your configuration with external providers whenever connectivity is available.
+**Standalone local operation must work without Pangolin, NetBird, a VPS, or a
+cloud account.** The bundled local proxy provides the local traffic path;
+Ochotona owns service configuration and administration. DNS and certificate
+requirements must be handled explicitly during setup rather than hidden behind
+an assumed working domain or internet connection.
 
-## Planned features
+Pangolin is the intended first optional remote-access integration, with NetBird
+as a later alternative. They extend Ochotona rather than define its core.
+A remote server, domain, account, or provider credential may still be needed
+for a selected external-access mode; setup must explain those requirements.
 
-- Centralized service and access management
-- Local-only, VPN-only, and public access policies
-- Offline-capable configuration and administration
-- Automatic configuration synchronization
-- Local reverse proxy and DNS management
-- Provider-independent integrations, including Pangolin and NetBird
-- Local logging and monitoring
-- Emergency lockdown capabilities
+## Planned capabilities
+
+- A single web UI for services, domains, and access settings
+- A bundled and automatically configured local reverse proxy
+- Local-only, VPN-only, and public access modes, where the selected components
+  can actually enforce the requested protections
+- Locally persisted configuration and administration during internet outages
+- Explicit plan, confirmation, and observed result for access-changing operations
+- Optional DNS integrations, initially evaluating UniFi
+- Optional remote-access integrations, initially evaluating Pangolin
+- Pending-change tracking and safe reconciliation after connectivity returns
+- Product-level installation, updates, backup, and recovery
+- Independently versioned original components, automated compatibility checks,
+  and update policies that minimize routine manual maintenance
+- Local logs and status, with emergency controls whose reachability limits are
+  clearly shown
+
+These are product requirements and planned capabilities, **not implemented
+features**. See [product requirements](docs/product.md), the
+[proposed architecture](docs/architecture.md),
+[synchronization and failure requirements](docs/synchronization.md), and the
+[development plan](PLAN.md).
 
 ## Why Ochotona?
 
@@ -41,7 +74,17 @@ Just like a pika prepares for challenging conditions, Ochotona aims to keep your
 
 ## Project status
 
-Ochotona is currently in the early planning and development phase. Features, architecture, and integrations are subject to change.
+Ochotona is in the early development phase. A first **local vertical slice** is
+implemented on the `takumi/local-vertical-slice` branch (pending review): one
+installation with a web UI, service management with explicit plan/confirm/apply,
+a managed original Traefik artifact, SQLite persistence, and a backup/restore
+path. It is not a released product yet. See the
+[local slice runbook](docs/local-slice.md) for what runs, how, and what has
+and has not been verified. Everything else below remains planned.
+
+The integrated product experience is the agreed direction. Component choices,
+application stack, storage format, integrations, and packaging details still
+need validation beyond the first slice.
 
 ## Contributing
 

@@ -1,0 +1,21 @@
+{
+  "name": "ochotona",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ochotona — local-first access management with a managed reverse proxy",
+  "workspaces": [
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace apps/server && npm run build --workspace apps/web",
+    "test": "npm run test --workspace apps/server && npm run test --workspace apps/web",
+    "dev:server": "npm run dev --workspace apps/server",
+    "dev:web": "npm run dev --workspace apps/web",
+    "start": "node apps/server/dist/index.js",
+    "demo": "bash scripts/demo-vertical-slice.sh"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
