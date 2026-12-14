@@ -112,6 +112,11 @@ export class TraefikManager {
     private mode: "process" | "external" = "process",
   ) {}
 
+  /** Configured run mode (process | external/digest-pinned container). */
+  getMode(): "process" | "external" {
+    return this.mode;
+  }
+
   /** Install (fetch + verify) and start the managed proxy. */
   async start(artifact: TraefikArtifact): Promise<ComponentRecord> {
     const { binaryPath, digest } = ensureArtifact(this.cfg, artifact);

@@ -17,6 +17,7 @@ function makeCfg(): { cfg: OchotonaConfig; db: Database.Database; dir: string } 
     proxyConfigDir: path.join(dir, "traefik"),
     componentsDir: path.join(dir, "components"),
     backupDir: path.join(dir, "backups"),
+    catalogPath: path.join(dir, "catalog.json"),
     proxyBind: "127.0.0.1",
     proxyPort: 8080,
     uiBind: "127.0.0.1",

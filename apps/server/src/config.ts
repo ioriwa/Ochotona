@@ -13,6 +13,8 @@ export interface OchotonaConfig {
   /** Directory holding verified component artifacts and extracted binaries. */
   componentsDir: string;
   backupDir: string;
+  /** Path of the compatibility catalog metadata (committed repository file). */
+  catalogPath: string;
   /**
    * Address the managed proxy binds inside this process' network namespace.
    * This is a listening address, not an enforcement boundary: actual network
@@ -47,6 +49,9 @@ export function loadConfig(
     proxyConfigDir,
     componentsDir: path.join(stateDir, "components"),
     backupDir: path.join(stateDir, "backups"),
+    catalogPath: env.OCHOTONA_CATALOG
+      ? path.resolve(env.OCHOTONA_CATALOG)
+      : path.resolve(process.cwd(), "catalog", "catalog.json"),
     proxyBind: env.OCHOTONA_PROXY_BIND ?? "127.0.0.1",
     proxyPort: Number(env.OCHOTONA_PROXY_PORT ?? 8080),
     uiBind: env.OCHOTONA_UI_BIND ?? "127.0.0.1",

@@ -17,6 +17,13 @@ import {
   ValidationError,
 } from "./services.js";
 import { computePlan, applyPlan } from "./apply.js";
+import {
+  exposeCatalog,
+  createUpdatePlan,
+  applyUpdatePlan,
+  updateHistory,
+  UpdateRefusal,
+} from "./updates.js";
 import { currentRevision } from "./db.js";
 import { createBackup, validateBackupArchive, restoreBackup } from "./backup.js";
 import type { TraefikManager } from "./traefik.js";
@@ -195,6 +202,45 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       })),
     };
   });
+
+  // --- component-update lifecycle (catalog exposure, plan, apply, history) ---
+  app.get("/api/catalog", async () => exposeCatalog(db, cfg));
+
+  app.post("/api/updates/plan", async (req, reply) => {
+    const body = req.body as { component?: unknown; version?: unknown; platform?: unknown };
+    try {
+      return createUpdatePlan(db, cfg, body);
+    } catch (err) {
+      if (err instanceof UpdateRefusal) {
+        return reply.code(409).send({ error: err.message, reasons: err.reasons });
+      }
+      throw err;
+    }
+  });
+
+  app.post("/api/updates/apply", async (req, reply) => {
+    const body = req.body as { confirmToken?: string };
+    if (!body.confirmToken) {
+      return reply.code(400).send({ error: "confirmToken is required" });
+    }
+    try {
+      const result = await applyUpdatePlan(db, cfg, traefik, body.confirmToken);
+      if (result.status === "refused") {
+        return reply.code(409).send({ result });
+      }
+      if (result.status === "failed") {
+        return reply.code(502).send({ result });
+      }
+      return { result };
+    } catch (err) {
+      if (err instanceof UpdateRefusal) {
+        return reply.code(400).send({ error: err.message, reasons: err.reasons });
+      }
+      throw err;
+    }
+  });
+
+  app.get("/api/updates/history", async () => ({ updates: updateHistory(db) }));
 
   // --- backup / restore ---
   app.post("/api/backup", async () => {
