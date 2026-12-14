@@ -76,7 +76,7 @@ Expected: `Test Files  10 passed (10)` / `Tests  129 passed (129)` for the
 server suite, `Tests  5 passed (5)` for the web api-client smoke suite, then
 `PASS: 14  FAIL: 0` from the qualify-candidate script.
 
-### 3a. WebUI manual click-through
+### 3. WebUI manual click-through
 
 The scripted demo covers the API level. The browser UI is verified by build
 plus the manual flow below — one pass on a host with a browser. Every step
@@ -129,7 +129,7 @@ Prerequisite: `npm run build`, start with `node apps/server/dist/index.js`
 Expected result of one pass: all seven steps behave as stated. This is a
 manual check; it is deliberately not part of the scripted `PASS: 28` count.
 
-### 3. End-to-end vertical slice
+### 4. End-to-end vertical slice
 
 ```bash
 bash scripts/demo-vertical-slice.sh
@@ -158,7 +158,7 @@ artifact-provisioning branch runs; the authoritative signal is `FAIL: 0`).
 Any FAIL prints the server log tail and exits non-zero. Cleanup on exit;
 re-running is safe (state and cached artifact are reused).
 
-### 4. Compose bundle (requires Docker daemon)
+### 5. Compose bundle (requires Docker daemon)
 
 ```bash
 cd deploy
