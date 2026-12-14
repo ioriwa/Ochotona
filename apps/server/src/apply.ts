@@ -35,6 +35,10 @@ export function computePlan(db: Database.Database): Plan {
   for (const svc of services) {
     const unapplied = svc.desiredRevision !== (svc.appliedRevision ?? -1);
     if (!unapplied && !svc.deleted) continue;
+    // A revoked service stays out of the plan until an explicit recovery:
+    // its routing removal is authoritative and must not be re-planned as a
+    // silent re-add.
+    if (svc.revoked) continue;
     if (svc.deleted) {
       if (svc.appliedRevision !== null) {
         changes.push({
@@ -174,7 +178,7 @@ export async function applyPlan(
   let error: string | null = null;
 
   const expectedNames = services
-    .filter((s) => !s.deleted)
+    .filter((s) => !s.deleted && !s.revoked)
     .map((s) => `ochotona-${s.spec.name}`)
     .sort();
 

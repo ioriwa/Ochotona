@@ -31,6 +31,7 @@ export type ServiceStatus =
   | "draft" // created/edited, never applied
   | "pending" // planned, awaiting confirmation/apply
   | "applied" // observed applied at appliedRevision
+  | "revoked" // emergency-revoked; routing removed, recovery requires explicit confirmation
   | "error"; // last apply attempt failed
 
 export interface Service {
@@ -43,6 +44,10 @@ export interface Service {
   status: ServiceStatus;
   lastError: string | null;
   deleted: boolean;
+  /** Emergency revocation marker, distinct from deletion: the service is
+   *  kept, but its routing must stay removed until an explicit recovery. */
+  revoked: boolean;
+  revokedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -82,7 +87,13 @@ export interface ObservedRouter {
 
 export interface Operation {
   id: string;
-  kind: "apply" | "backup" | "restore" | "component-update";
+  kind:
+    | "apply"
+    | "backup"
+    | "restore"
+    | "component-update"
+    | "emergency-revoke"
+    | "recovery";
   status: OperationStatus;
   planJson: string | null;
   observedJson: string | null;

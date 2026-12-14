@@ -126,6 +126,8 @@ interface ServiceRow {
   status: string;
   last_error: string | null;
   deleted: number;
+  revoked: number;
+  revoked_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -147,6 +149,8 @@ function rowToService(row: ServiceRow): Service {
     status: row.status as Service["status"],
     lastError: row.last_error,
     deleted: row.deleted === 1,
+    revoked: row.revoked === 1,
+    revokedAt: row.revoked_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -247,4 +251,29 @@ export function markPending(db: Database.Database, ids: string[]): void {
     "UPDATE services SET status = 'pending', updated_at = ? WHERE id = ?",
   );
   for (const id of ids) stmt.run(now, id);
+}
+
+/** Mark a service emergency-revoked at the given desired revision. */
+export function markRevoked(
+  db: Database.Database,
+  id: string,
+  revision: number,
+): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    "UPDATE services SET revoked = 1, revoked_at = ?, desired_revision = ?, status = 'revoked', updated_at = ? WHERE id = ?",
+  ).run(now, revision, now, id);
+}
+
+/** Clear the revoked marker (recovery). Bumps the desired revision so the
+ *  re-exposure shows up as an explicit, access-expanding plan change. */
+export function clearRevoked(
+  db: Database.Database,
+  id: string,
+  revision: number,
+): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    "UPDATE services SET revoked = 0, revoked_at = NULL, desired_revision = ?, status = 'draft', updated_at = ? WHERE id = ?",
+  ).run(revision, now, id);
 }

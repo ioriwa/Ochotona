@@ -17,6 +17,7 @@ import {
   ValidationError,
 } from "./services.js";
 import { computePlan, applyPlan } from "./apply.js";
+import { emergencyRevoke, recoverService, revokeHistory } from "./revoke.js";
 import {
   exposeCatalog,
   createUpdatePlan,
@@ -24,8 +25,9 @@ import {
   updateHistory,
   UpdateRefusal,
 } from "./updates.js";
-import { currentRevision } from "./db.js";
+import { currentRevision, nextRevision, openDb } from "./db.js";
 import { createBackup, validateBackupArchive, restoreBackup } from "./backup.js";
+import { renderDynamicConfigYaml } from "./render.js";
 import type { TraefikManager } from "./traefik.js";
 import type { ProductState } from "./types.js";
 
@@ -108,7 +110,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const observedRouters = await traefik.observeRouters();
     const drift: string[] = [];
     const expected = services
-      .filter((s) => !s.deleted)
+      .filter((s) => !s.deleted && !s.revoked)
       .map((s) => `ochotona-${s.spec.name}`);
     for (const name of expected) {
       if (!observedRouters.some((r) => r.name === name && r.enabled)) {
@@ -163,6 +165,59 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const svc = deleteService(db, (req.params as { id: string }).id);
     return { service: svc };
   });
+
+  // --- emergency revocation and recovery (local proxy scope only) ---
+  app.post("/api/services/:id/revoke", async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const body = (req.body ?? {}) as { emergency?: unknown; serviceIds?: unknown };
+    if (body.emergency !== true) {
+      return reply.code(400).send({
+        error:
+          "Emergency revocation requires an explicit intent flag (emergency: true); it is distinct from normal delete",
+      });
+    }
+    // Optional multi-service batch: serviceIds must include the path id.
+    let ids = [id];
+    if (body.serviceIds !== undefined) {
+      if (!Array.isArray(body.serviceIds) || body.serviceIds.some((x) => typeof x !== "string")) {
+        return reply.code(400).send({ error: "serviceIds must be an array of service ids" });
+      }
+      ids = Array.from(new Set([id, ...body.serviceIds]));
+    }
+    const result = await emergencyRevoke(db, cfg, traefik, ids);
+    const payload = {
+      operation: result.operation,
+      outcomes: result.outcomes,
+      observedRouters: result.observedRouters,
+      health: result.health,
+      confirmed: result.confirmed,
+    };
+    // Honest surfacing: an unconfirmed revocation is not a clean 200.
+    if (!result.confirmed) {
+      return reply.code(502).send({ ...payload, error: result.operation.error });
+    }
+    return payload;
+  });
+
+  app.post("/api/services/:id/recover", async (req, reply) => {
+    const body = (req.body ?? {}) as { confirm?: unknown };
+    if (body.confirm !== true) {
+      return reply.code(400).send({
+        error: "Recovery requires explicit confirmation (confirm: true)",
+      });
+    }
+    try {
+      const result = recoverService(db, (req.params as { id: string }).id, true);
+      return result;
+    } catch (err) {
+      if (err instanceof ValidationError) {
+        return reply.code(409).send({ error: err.message });
+      }
+      throw err;
+    }
+  });
+
+  app.get("/api/revoke-history", async () => revokeHistory(db));
 
   // --- plan / apply ---
   app.get("/api/plan", async () => computePlan(db));
@@ -276,7 +331,52 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (!check.ok) {
       return reply.code(409).send({ error: "Backup validation failed", reasons: check.reasons });
     }
+    // Snapshot live revocations BEFORE the database is replaced: a backup
+    // taken before an emergency revocation must not silently un-revoke it.
+    // Keyed by service name: the restored database may carry different row ids.
+    const preRevoked = new Map(
+      listServices(db, true)
+        .filter((s) => s.revoked)
+        .map((s) => [s.spec.name, { revokedAt: s.revokedAt }]),
+    );
     const report = restoreBackup(body.path, cfg);
+    if (preRevoked.size > 0) {
+      // Carry the revocations forward into the restored database and re-render
+      // the proxy configuration without those routers, so a restore can never
+      // widen exposure by resurrecting revoked routing.
+      const restored = openDb(cfg.dbPath);
+      try {
+        const revived = restored
+          .prepare(
+            `SELECT id, name FROM services WHERE deleted = 0 AND revoked = 0 AND name IN (${[...preRevoked.values()].map(() => "?").join(",")})`,
+          )
+          .all(...preRevoked.keys()) as { id: string; name: string }[];
+        const rev = nextRevision(restored);
+        const stmt = restored.prepare(
+          "UPDATE services SET revoked = 1, revoked_at = ?, desired_revision = ?, status = 'revoked', updated_at = ? WHERE id = ?",
+        );
+        const nowIso = new Date().toISOString();
+        for (const row of revived) {
+          stmt.run(preRevoked.get(row.name)?.revokedAt ?? nowIso, rev, nowIso, row.id);
+        }
+        if (revived.length > 0) {
+          const yaml = renderDynamicConfigYaml(listServices(restored, true));
+          const target = path.join(cfg.proxyConfigDir, "traefik-dynamic.yaml");
+          const tmp = target + ".tmp";
+          fs.writeFileSync(tmp, yaml);
+          fs.renameSync(tmp, target);
+        }
+        for (const row of revived) {
+          report.warnings.push(
+            `Restore carry-forward: service '${row.name}' was emergency-revoked before this restore but is not recorded as revoked in the backup. ` +
+              `The revocation was carried forward: the service stays revoked and its routing was removed from the restored configuration. ` +
+              `Re-exposure requires an explicit recovery (plan/confirm/apply).`,
+          );
+        }
+      } finally {
+        restored.close();
+      }
+    }
     return {
       ok: true,
       warnings: report.warnings,

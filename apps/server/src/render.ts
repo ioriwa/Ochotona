@@ -39,7 +39,11 @@ export interface TraefikDynamicConfig {
 }
 
 export function renderDynamicConfig(services: Service[]): TraefikDynamicConfig {
-  const active = services.filter((s) => !s.deleted);
+  // Revoked services are excluded alongside deleted ones: an emergency
+  // revocation must remove the routing immediately and no render path may
+  // re-emit it. Re-exposure happens only through the confirmed plan/apply
+  // flow after an explicit recovery.
+  const active = services.filter((s) => !s.deleted && !s.revoked);
   const routers: TraefikDynamicConfig["http"]["routers"] = {};
   const lbServices: TraefikDynamicConfig["http"]["services"] = {};
   for (const service of active) {

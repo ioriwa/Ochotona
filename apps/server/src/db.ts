@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** Schema version of the persistence layer. Bump with a migration below. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export function openDb(dbPath: string): Database.Database {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -106,6 +106,18 @@ const MIGRATIONS: { version: number; sql: string }[] = [
 
       CREATE INDEX idx_services_status ON services(status);
       CREATE UNIQUE INDEX idx_services_name_active ON services(name) WHERE deleted = 0;
+    `,
+  },
+  {
+    version: 3,
+    // Emergency revocation is a durable desired-state marker, kept separate
+    // from the soft-delete flag: a revoked service must stay revivable only
+    // through an explicit recovery action, and a restore of an older backup
+    // must never silently clear it (see backup.ts carry-forward).
+    sql: `
+      ALTER TABLE services ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE services ADD COLUMN revoked_at TEXT;
+      CREATE INDEX idx_services_revoked ON services(revoked) WHERE revoked = 1;
     `,
   },
 ];
