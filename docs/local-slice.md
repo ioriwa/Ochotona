@@ -118,11 +118,14 @@ after a restore.
 
 ### Observed in the development sandbox (2026-12-14)
 
-- 38 server unit/integration tests pass (`npx vitest run` in `apps/server`):
-  renderer, spec validation incl. reachability refusal, plan semantics,
-  single-use/expired/stale-token refusals, unobserved-apply failure path,
-  backup/restore round-trip, tampered/stale/newer/foreign archive refusal,
-  API authentication and negative cases.
+- 78 server unit/integration tests pass (`npx vitest run` in `apps/server`),
+  plus 9 offline checks in `scripts/test-qualify-candidate.sh`:
+  renderer, spec validation incl. reachability refusal and bare-hostname
+  enforcement, delete→recreate name reuse incl. v1→v2 migration, plan
+  semantics, single-use/expired/stale-token refusals, unobserved-apply
+  failure path, backup/restore round-trip, tampered/stale/newer/foreign
+  archive refusal, bind-warning behavior, API authentication and negative
+  cases.
 - `tsc --noEmit` clean; `npm run build` produces server and UI bundles.
 - Official Traefik 3.8.2 artifact downloaded and SHA-256 verified against the
   upstream release checksums

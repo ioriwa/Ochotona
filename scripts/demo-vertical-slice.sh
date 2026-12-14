@@ -166,8 +166,11 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: demo.ochotona.local' "$P
 
 # ---------------------------------------------------------------- restart persistence
 log "Restart the application; verify state and traffic retention"
-# Recreate the service so traffic can be checked after restart.
-api POST /api/services '{"spec":{"name":"demo","upstream":{"host":"127.0.0.1","port":'"${ECHO_PORT}"',"protocol":"http"},"reachability":"local"}}' > /dev/null
+# Recreate the service so traffic can be checked after restart. This also
+# exercises delete -> recreate with the same name: soft-deleted rows must
+# not block name reuse (regression for the v1 UNIQUE-constraint bug).
+resp=$(api POST /api/services '{"spec":{"name":"demo","upstream":{"host":"127.0.0.1","port":'"${ECHO_PORT}"',"protocol":"http"},"reachability":"local"}}')
+echo "$resp" | grep -q '"status":"draft"' && ok "recreate after delete accepted" || bad "recreate after delete failed: $resp"
 plan=$(api GET /api/plan)
 TOKEN=$(echo "$plan" | grep -o '"confirmToken":"[a-f0-9]*"' | cut -d'"' -f4)
 api POST /api/apply "{\"confirmToken\":\"$TOKEN\"}" > /dev/null
