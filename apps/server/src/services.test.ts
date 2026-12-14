@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import Database from "better-sqlite3";
 import { openDb } from "./db.js";
 import {
@@ -91,6 +94,69 @@ describe("service store", () => {
   it("refuses duplicate names", () => {
     createService(db, validSpec);
     expect(() => createService(db, validSpec)).toThrow(/already exists/);
+  });
+
+  it("allows recreating a soft-deleted service name", () => {
+    const first = createService(db, validSpec);
+    deleteService(db, first.id);
+    // The deleted row is kept for audit, but the name is free again.
+    const second = createService(db, {
+      ...validSpec,
+      upstream: { host: "10.0.0.9", port: 5000, protocol: "http" },
+    });
+    expect(second.id).not.toBe(first.id);
+    expect(listServices(db)).toHaveLength(1);
+    expect(listServices(db, true)).toHaveLength(2);
+    // And the name is taken again while the new row is active.
+    expect(() => createService(db, validSpec)).toThrow(/already exists/);
+  });
+
+  it("migrates a v1 database and then allows name recreation", () => {
+    // Simulate a database written by schema version 1 (UNIQUE on name over
+    // all rows, including soft-deleted ones).
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ochotona-mig-"));
+    const dbPath = path.join(dir, "ochotona.db");
+    const legacy = new Database(dbPath);
+    legacy.exec(`
+      CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE services (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        upstream_host TEXT NOT NULL,
+        upstream_port INTEGER NOT NULL,
+        upstream_protocol TEXT NOT NULL,
+        reachability TEXT NOT NULL,
+        desired_revision INTEGER NOT NULL,
+        applied_revision INTEGER,
+        status TEXT NOT NULL,
+        last_error TEXT,
+        deleted INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO meta (key, value) VALUES ('schema_version', '1');
+      INSERT INTO services (id, name, upstream_host, upstream_port, upstream_protocol,
+        reachability, desired_revision, applied_revision, status, last_error, deleted,
+        created_at, updated_at)
+      VALUES ('old-id', 'docs', '10.0.0.5', 3000, 'http', 'local', 1, 1, 'applied', NULL, 1,
+        '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+    `);
+    legacy.close();
+
+    const migrated = openDb(dbPath);
+    try {
+      // The soft-deleted v1 row survives the migration.
+      const all = listServices(migrated, true);
+      expect(all).toHaveLength(1);
+      expect(all[0].id).toBe("old-id");
+      // Recreating the same name now succeeds instead of hitting the old
+      // UNIQUE constraint.
+      const recreated = createService(migrated, validSpec);
+      expect(recreated.id).not.toBe("old-id");
+      expect(listServices(migrated)).toHaveLength(1);
+    } finally {
+      migrated.close();
+    }
   });
 
   it("tracks applied revisions independently", () => {

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** Schema version of the persistence layer. Bump with a migration below. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export function openDb(dbPath: string): Database.Database {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -67,6 +67,45 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       );
 
       CREATE INDEX idx_services_status ON services(status);
+    `,
+  },
+  {
+    version: 2,
+    // Soft delete keeps historical rows, so name uniqueness must apply only
+    // to active services: create -> delete -> recreate the same name has to
+    // succeed. A plain UNIQUE column rejected the recreate with a 500.
+    // Rebuild the table without the column constraint and add a partial
+    // unique index over active rows only.
+    sql: `
+      CREATE TABLE services_v2 (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        upstream_host TEXT NOT NULL,
+        upstream_port INTEGER NOT NULL,
+        upstream_protocol TEXT NOT NULL,
+        reachability TEXT NOT NULL,
+        desired_revision INTEGER NOT NULL,
+        applied_revision INTEGER,
+        status TEXT NOT NULL,
+        last_error TEXT,
+        deleted INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      INSERT INTO services_v2 (id, name, upstream_host, upstream_port,
+        upstream_protocol, reachability, desired_revision, applied_revision,
+        status, last_error, deleted, created_at, updated_at)
+      SELECT id, name, upstream_host, upstream_port, upstream_protocol,
+        reachability, desired_revision, applied_revision, status, last_error,
+        deleted, created_at, updated_at
+      FROM services;
+
+      DROP TABLE services;
+      ALTER TABLE services_v2 RENAME TO services;
+
+      CREATE INDEX idx_services_status ON services(status);
+      CREATE UNIQUE INDEX idx_services_name_active ON services(name) WHERE deleted = 0;
     `,
   },
 ];

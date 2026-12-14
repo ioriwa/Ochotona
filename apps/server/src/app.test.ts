@@ -109,6 +109,24 @@ describe("api", () => {
     expect(after.json().services).toHaveLength(0);
   });
 
+  it("allows recreating a deleted service through the API (no 500 on UNIQUE)", async () => {
+    const cookie = await setupAndLogin(ctx.app);
+    const spec = { name: "docs", upstream: { host: "10.0.0.5", port: 3000 }, reachability: "local" };
+    const created = await ctx.app.inject({
+      method: "POST", url: "/api/services", headers: { cookie }, payload: { spec },
+    });
+    expect(created.statusCode).toBe(201);
+    const removed = await ctx.app.inject({
+      method: "DELETE", url: `/api/services/${created.json().service.id}`, headers: { cookie },
+    });
+    expect(removed.statusCode).toBe(200);
+    const recreated = await ctx.app.inject({
+      method: "POST", url: "/api/services", headers: { cookie }, payload: { spec },
+    });
+    expect(recreated.statusCode).toBe(201);
+    expect(recreated.json().service.id).not.toBe(created.json().service.id);
+  });
+
   it("refuses unsupported reachability with a clear error", async () => {
     const cookie = await setupAndLogin(ctx.app);
     const res = await ctx.app.inject({
