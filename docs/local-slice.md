@@ -13,7 +13,8 @@ verified; never vendored or forked):
 - Create/list/edit/delete a local service through the web UI or API.
 - Edits become **desired state**; an explicit **plan** lists changes and flags
   access-expanding ones; **apply** requires a single-use confirmation token;
-  **applied** is recorded only after observing the proxy's own API.
+  **applied** is recorded only after the proxy itself was observed reporting
+  the expected state — never on assignment.
 - State persists in SQLite across restarts; rendered proxy configuration is
   written atomically to the Traefik file-provider directory.
 - Backup (database snapshot + rendered config + manifest with digests) and
@@ -123,12 +124,13 @@ after a restore.
 
 ### Observed in the development sandbox (2026-12-14)
 
-- 107 server unit/integration tests pass (`npx vitest run` in `apps/server`),
+- 114 server unit/integration tests pass (`npx vitest run` in `apps/server`),
   plus 14 offline checks in `scripts/test-qualify-candidate.sh`:
   renderer, spec validation incl. reachability refusal, bare-hostname
   enforcement and the ASCII-label hostname charset (NUL, zero-width and
   non-ASCII rejection, empty labels, hyphen/underscore rules, hostname
-  length limits and dotted-quad octet validation), raw-text URL
+  length limits, dotted-quad octet validation and leading-zero-octet
+  rejection), raw-text URL
   authority validation before URL parsing (parser-divergence guards),
   delete→recreate name reuse incl. v1→v2 migration, plan
   semantics, single-use/expired/stale-token refusals, unobserved-apply
@@ -136,7 +138,10 @@ after a restore.
   archive refusal, bind-warning behavior, API authentication and negative
   cases, and the in-app component-update lifecycle (catalog exposure,
   qualified-only planning, recorded refusals, single-use confirm tokens,
-  fail-closed apply re-checks, state preservation, update history).
+  fail-closed apply re-checks, state preservation, update history, and
+  observation-based apply honesty (no "applied" without the proxy itself
+  reporting the target version), wrong-kind token non-consumption,
+  failed-swap record honesty, and request-body length bounds).
 - `tsc --noEmit` clean; `npm run build` produces server and UI bundles.
 - Official Traefik 3.8.2 artifact downloaded and SHA-256 verified against the
   upstream release checksums

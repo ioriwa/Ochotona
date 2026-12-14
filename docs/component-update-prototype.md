@@ -84,19 +84,31 @@ lifecycle through its authenticated API (`apps/server/src/updates.ts`):
   coupled-group members that must move together. Withheld, candidate and
   unknown versions are refused with clear reasons and a **recorded refusal**
   (operations row, `kind=component-update`, `status=refused`) and no side
-  effects on the installation.
+  effects on the installation. `component`, `version` and `platform` are
+  bounded to ≤128 printable-ASCII characters with clear errors.
 - **Apply** (`POST /api/updates/apply`): reuses the established
   plan/confirmation pattern — server-side single-use confirm token with
-  expiry, no silent apply. Apply re-checks fail-closed against the current
+  expiry, no silent apply. The kind is checked **before** the token is
+  consumed: a token issued for the other flow (service apply, or the
+  reciprocal case) is refused without being burned, so the legitimate flow
+  can still use it. Apply re-checks fail-closed against the current
   catalog: candidate still qualified, digest unchanged vs the plan, coupled
   group still consistent, artifact verifiable locally. In process mode the
   managed binary is swapped in place (old process stopped, new one started
-  with the same rendered configuration); in external/digest-pinned container
-  mode the selection is recorded for the separately managed proxy. Services
-  and persisted data are preserved — no service deletion/recreate, the
-  dynamic configuration is not rewritten. "applied" is recorded only with
-  observed proxy evidence; an unreachable proxy yields an honest `failed`
-  with the component record flagged `error`.
+  with the same rendered configuration); a throwing swap leaves an honest
+  `failed` operations record (the confirm token stays spent — a retry needs
+  a fresh plan). In external/digest-pinned container mode the selection is
+  recorded for the separately managed proxy. Services and persisted data
+  are preserved — no service deletion/recreate, the dynamic configuration
+  is not rewritten.
+- **Apply status honesty:** the observed version is read from the proxy
+  itself (`/api/overview`), never assigned from the plan. `applied` is
+  returned only when the proxy reports the target version. Otherwise the
+  result is `selected` (external mode: selection recorded, no observed
+  evidence the external proxy adopted it — selection is not an update) or
+  `failed` (process mode: swap attempted but the observed version differs
+  or is unobservable; the component record is flagged `error`). The observed
+  value is reported exactly as seen, in every case.
 - **Update history** (`GET /api/updates/history`, shown in the web UI):
   plans, refusals and applied/failed outcomes are persisted as operations.
 - **Offline behavior:** the whole flow runs from the committed catalog and
@@ -149,7 +161,7 @@ what this prototype exercises. No automatic rollback is claimed.
 - `component-update.mjs --to 3.99.0` refused with the withheld reason;
   `--to 1.2.3` (absent) refused; catalog outage falls back to the cached
   revision with an explicit note.
-- 107 server unit/integration tests pass (plus 14 offline checks in
+- 114 server unit/integration tests pass (plus 14 offline checks in
   `scripts/test-qualify-candidate.sh`), including catalog validation and
   origin-allowlist enforcement,
   resolution/withholding, selection loading, artifact digest
@@ -159,7 +171,11 @@ what this prototype exercises. No automatic rollback is claimed.
   entries, coupled-group plan and apply refusals, single-use confirm token
   (stale-token refusal), apply-time candidate-dequalification and
   digest-mismatch refusals, state preservation across an applied update,
-  honest failure when the proxy is unobservable after the swap, external-mode
+  honest failure when the proxy is unobservable after the swap,
+  observed-version-based apply honesty (old-version and unobservable
+  fixtures never yield "applied"), wrong-kind token non-consumption on both
+  endpoints, throwing-swap failed records, request-body length bounds,
+  external-mode
   selection recording, and catalog-unavailable/offline behavior — all
   offline via fastify inject with a fixture catalog, no network.
 
