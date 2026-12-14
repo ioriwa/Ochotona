@@ -5,6 +5,7 @@ import { openDb } from "./db.js";
 import { AuthManager } from "./auth.js";
 import { TraefikManager, writeStaticConfig, type TraefikArtifact } from "./traefik.js";
 import { buildApp } from "./app.js";
+import { loadSelection } from "./selection.js";
 
 /**
  * Default managed-component artifact for the local slice.
@@ -23,6 +24,7 @@ export const DEFAULT_TRAEFIK_ARTIFACT: TraefikArtifact = {
 
 export async function main(): Promise<void> {
   const cfg = loadConfig();
+  const artifact = loadSelection(cfg.componentsDir) ?? DEFAULT_TRAEFIK_ARTIFACT;
   const db = openDb(cfg.dbPath);
   const auth = new AuthManager(db);
   const mode = (process.env.OCHOTONA_PROXY_MODE ?? "process") as "process" | "external";
@@ -42,10 +44,10 @@ export async function main(): Promise<void> {
     const installed = traefik.getComponent();
     if (!installed || installed.state !== "running") {
       console.log(
-        `[ochotona] provisioning managed traefik ${DEFAULT_TRAEFIK_ARTIFACT.version} (first download requires connectivity; cached artifacts work offline)`,
+        `[ochotona] provisioning managed traefik ${artifact.version} (first download requires connectivity; cached artifacts work offline)`,
       );
       try {
-        await traefik.start(DEFAULT_TRAEFIK_ARTIFACT);
+        await traefik.start(artifact);
         const ready = await traefik.waitReady();
         console.log(`[ochotona] proxy api ready: ${ready}`);
       } catch (err) {
@@ -53,8 +55,8 @@ export async function main(): Promise<void> {
         console.error("[ochotona] continuing without proxy; UI remains available");
       }
     } else {
-      // Restart the managed process for a known-good installed version.
-      await traefik.start(DEFAULT_TRAEFIK_ARTIFACT);
+      // Restart the managed process for the selected version.
+      await traefik.start(artifact);
       await traefik.waitReady();
     }
   }

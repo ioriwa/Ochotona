@@ -1,0 +1,31 @@
+{
+  "component": "traefik",
+  "version": "3.99.0",
+  "platform": "linux_amd64",
+  "appVersionQualifying": "0.1.0",
+  "startedAt": "2026-12-14T12:52:31.058Z",
+  "checks": [
+    {
+      "name": "catalog revision valid",
+      "passed": true,
+      "detail": "revision 2026-12-14.1"
+    },
+    {
+      "name": "candidate present in catalog",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "artifact metadata present",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "artifact downloaded",
+      "passed": false,
+      "detail": "Command failed: curl -sSLf -o /srv/workspaces/ioriwa-homelab/ochotona/catalog/cache/traefik_v3.99.0_linux_amd64.tar.gz.part https://github.com/traefik/traefik/releases/download/v3.99.0/traefik_v3.99.0_linux_amd64.tar.gz"
+    }
+  ],
+  "passed": false,
+  "withheldReason": "artifact download failed"
+}

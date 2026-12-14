@@ -1,0 +1,52 @@
+{
+  "component": "traefik",
+  "version": "3.8.1",
+  "platform": "linux_amd64",
+  "appVersionQualifying": "0.1.0",
+  "startedAt": "2026-12-14T12:52:17.112Z",
+  "checks": [
+    {
+      "name": "catalog revision valid",
+      "passed": true,
+      "detail": "revision 2026-12-14.1"
+    },
+    {
+      "name": "candidate present in catalog",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "artifact metadata present",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "artifact downloaded",
+      "passed": true,
+      "detail": "/srv/workspaces/ioriwa-homelab/ochotona/catalog/cache/traefik_v3.8.1_linux_amd64.tar.gz (60008829 bytes)"
+    },
+    {
+      "name": "sha256 matches catalog metadata",
+      "passed": true,
+      "detail": "555c207423f39f74acc204f5e791b64e953959c6b9394c62a144361a259fdc40"
+    },
+    {
+      "name": "sha256 matches upstream release checksums",
+      "passed": true,
+      "detail": "555c207423f39f74acc204f5e791b64e953959c6b9394c62a144361a259fdc40"
+    },
+    {
+      "name": "binary extracted and executes",
+      "passed": true,
+      "detail": "reports 3.8.1"
+    },
+    {
+      "name": "configuration loads without errors",
+      "passed": true,
+      "detail": "no errors, configuration confirmed in log"
+    }
+  ],
+  "passed": true,
+  "withheldReason": null,
+  "finishedAt": "2026-12-14T12:52:22.998Z"
+}
