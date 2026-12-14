@@ -651,6 +651,13 @@ export interface UpdateHistoryEntry {
   fromVersion: string | null;
   toVersion: string;
   artifactDigest: string;
+  platform: string | null;
+  /**
+   * Observed exactly as recorded on the operations row — never assigned from
+   * the plan. Null when the operation carries no observation (e.g. a refusal
+   * before any move).
+   */
+  observed: { componentVersion: string | null; healthReachable: boolean; detail: string } | null;
   error: string | null;
   createdAt: string;
   finishedAt: string | null;
@@ -659,11 +666,11 @@ export interface UpdateHistoryEntry {
 export function updateHistory(db: Database.Database): UpdateHistoryEntry[] {
   const rows = db
     .prepare(
-      "SELECT id, status, plan_json, error, created_at, finished_at FROM operations WHERE kind = 'component-update' ORDER BY created_at DESC LIMIT 50",
+      "SELECT id, status, plan_json, observed_json, error, created_at, finished_at FROM operations WHERE kind = 'component-update' ORDER BY created_at DESC LIMIT 50",
     )
     .all() as {
-    id: string; status: string; plan_json: string | null; error: string | null;
-    created_at: string; finished_at: string | null;
+    id: string; status: string; plan_json: string | null; observed_json: string | null;
+    error: string | null; created_at: string; finished_at: string | null;
   }[];
   return rows.map((r) => {
     let plan: Partial<UpdatePlanPayload> = {};
@@ -672,6 +679,12 @@ export function updateHistory(db: Database.Database): UpdateHistoryEntry[] {
     } catch {
       // Unparseable plan: expose what is recorded without guessing.
     }
+    let observed: UpdateHistoryEntry["observed"] = null;
+    try {
+      observed = r.observed_json ? (JSON.parse(r.observed_json) as UpdateHistoryEntry["observed"]) : null;
+    } catch {
+      // Unparseable observation: expose the row without guessing.
+    }
     return {
       id: r.id,
       status: r.status,
@@ -679,6 +692,8 @@ export function updateHistory(db: Database.Database): UpdateHistoryEntry[] {
       fromVersion: plan.fromVersion ?? null,
       toVersion: plan.toVersion ?? "unknown",
       artifactDigest: plan.artifactDigest ?? "",
+      platform: plan.platform ?? null,
+      observed,
       error: r.error,
       createdAt: r.created_at,
       finishedAt: r.finished_at,

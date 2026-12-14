@@ -251,6 +251,9 @@ describe("component-update lifecycle (offline, fixture catalog)", () => {
     const history = updateHistory(ctx.db);
     expect(history).toHaveLength(3);
     expect(history.every((h) => h.status === "refused")).toBe(true);
+    // Refusals carry the recorded reasons and no observation.
+    expect(history.every((h) => h.error !== null && h.error.length > 0)).toBe(true);
+    expect(history.every((h) => h.observed === null)).toBe(true);
     const tokens = ctx.db.prepare("SELECT COUNT(*) AS n FROM confirm_tokens").get() as { n: number };
     expect(tokens.n).toBe(0);
   });
@@ -314,12 +317,17 @@ describe("component-update lifecycle (offline, fixture catalog)", () => {
     expect(servicesAfter).toEqual(servicesBefore);
     expect(fs.readFileSync(path.join(ctx.cfg.proxyConfigDir, "traefik-dynamic.yaml"), "utf8")).toBe(dynBefore);
 
-    // Update history records the applied update.
+    // Update history records the applied update, including the observed
+    // version exactly as the proxy reported it (never assigned from the plan).
     const history = updateHistory(ctx.db);
     expect(history).toHaveLength(1);
     expect(history[0].status).toBe("applied");
     expect(history[0].toVersion).toBe("3.8.2");
     expect(history[0].artifactDigest).toBe(DIGEST_B);
+    expect(history[0].platform).toBe("linux_amd64");
+    expect(history[0].observed).not.toBeNull();
+    expect(history[0].observed!.componentVersion).toBe("3.8.2");
+    expect(history[0].observed!.healthReachable).toBe(true);
   });
 
   it("refuses a stale (already used) confirm token", async () => {
