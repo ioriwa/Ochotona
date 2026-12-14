@@ -190,11 +190,14 @@ jobs:
         working-directory: apps/server
         run: npx vitest run
 
-      - name: Offline qualify-candidate regression checks
-        run: bash scripts/test-qualify-candidate.sh
-
+      # Build MUST run before the offline qualify checks: qualify-candidate.mjs
+      # imports the compiled apps/server/dist/catalog.js (review-3 finding
+      # R3-1: a fresh runner without dist failed the qualify script).
       - name: Build (server + web)
         run: npm run build
+
+      - name: Offline qualify-candidate regression checks
+        run: bash scripts/test-qualify-candidate.sh
 
       - name: End-to-end vertical slice (startup, auth, apply, traffic, restart, backup/restore, tamper refusal)
         # The first run downloads the official Traefik 3.8.2 artifact and

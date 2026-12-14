@@ -61,6 +61,15 @@ run_qualify() { # run_qualify <catalog-file> <version> — captures output+rc
 
 command -v node >/dev/null || { echo "node required" >&2; exit 1; }
 
+# Prerequisite: qualify-candidate.mjs imports the compiled
+# apps/server/dist/catalog.js. Fail fast with an actionable message instead
+# of confusing downstream failures on a runner that has not built yet
+# (review-3 finding R3-1).
+if [ ! -f "$REPO_ROOT/apps/server/dist/catalog.js" ]; then
+  echo "FAIL: apps/server/dist/catalog.js missing — run 'npm run build' before this script" >&2
+  exit 1
+fi
+
 # ------------------------------------------------------------- unknown version
 log_ok() { ok "$*"; }
 CATALOG="$TMP/catalog-ok.json"
