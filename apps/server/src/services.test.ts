@@ -152,6 +152,47 @@ describe("validateSpec", () => {
     ).toThrow(ValidationError);
   });
 
+  it("rejects hostnames longer than 253 characters in total", () => {
+    // Four 63-character labels plus three dots = 255 characters.
+    const long = Array.from({ length: 4 }, () => "a".repeat(63)).join(".");
+    expect(long.length).toBe(255);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: long, port: 80 } }),
+    ).toThrow(/253-character/);
+  });
+
+  it("accepts a hostname of exactly 253 characters", () => {
+    // 63 + 1 + 63 + 1 + 63 + 1 + 61 = 253 characters, all labels <= 63.
+    const host = ["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(61)].join(".");
+    expect(host.length).toBe(253);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host, port: 80 } }),
+    ).not.toThrow();
+  });
+
+  it("rejects per-label lengths above 63 characters", () => {
+    const host = `${"a".repeat(64)}.internal`;
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host, port: 80 } }),
+    ).toThrow(/63-character/);
+  });
+
+  it("rejects dotted-quad-looking hosts with octets above 255", () => {
+    // Review-3 info R3-5: 999.999.999.999 passes the label charset but is
+    // not a valid IPv4 address; it is refused instead of accepted as a
+    // hostname, because nothing can resolve it and parsers diverge on it.
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "999.999.999.999", port: 80 } }),
+    ).toThrow(/octet above 255/);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "256.1.1.1", port: 80 } }),
+    ).toThrow(/octet above 255/);
+    // Valid dotted quads remain accepted.
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "255.255.255.255", port: 80 } }),
+    ).not.toThrow();
+  });
+
   it("rejects unknown upstream protocols", () => {
     expect(() =>
       validateSpec({ ...validSpec, upstream: { host: "h", port: 80, protocol: "ftp" } }),

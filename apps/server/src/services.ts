@@ -55,6 +55,34 @@ export function validateSpec(spec: unknown): ServiceSpec {
       "upstream.host must be dot-separated ASCII labels of letters, digits and interior hyphens: no empty labels, no leading or trailing hyphen per label, no underscores",
     );
   }
+  // Length limits (review-3 info R3-5): RFC 1035/1123 name limits — total
+  // name <= 253 characters, each label <= 63 characters.
+  if (host.length > 253) {
+    throw new ValidationError(
+      `upstream.host exceeds the 253-character total hostname limit (got ${host.length})`,
+    );
+  }
+  for (const label of host.split(".")) {
+    if (label.length > 63) {
+      throw new ValidationError(
+        `upstream.host label '${label.slice(0, 16)}…' exceeds the 63-character per-label limit`,
+      );
+    }
+  }
+  // Dotted-quad-looking hosts must be valid IPv4: reject octets above 255
+  // (e.g. 999.999.999.999) instead of accepting them as "hostnames". Such
+  // text is never a resolvable name and only creates parser divergence
+  // between whatever resolves it and the rendered backend URL.
+  const labels = host.split(".");
+  if (labels.length === 4 && labels.every((l) => /^\d+$/.test(l))) {
+    for (const octet of labels) {
+      if (Number(octet) > 255) {
+        throw new ValidationError(
+          `upstream.host '${host}' looks like an IPv4 address but contains an octet above 255`,
+        );
+      }
+    }
+  }
   const port = upstream.port;
   if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
     throw new ValidationError("upstream.port must be an integer between 1 and 65535");
