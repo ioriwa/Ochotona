@@ -27,8 +27,13 @@ services:
       # container network, so the rendered static config binds 0.0.0.0
       # *inside* the containers. Host exposure remains loopback-only via the
       # 127.0.0.1 port mapping on the traefik service below; changing that
-      # mapping is a separate, explicit access decision. The application
-      # flags non-loopback binds at startup — that warning is expected here.
+      # mapping is a separate, explicit access decision.
+      #
+      # Ochotona enforces local-only binds in code: any non-loopback bind
+      # requires this explicit opt-in and is then reported as non-local in
+      # the status API and web UI (the startup warning is expected here).
+      # Removing the opt-in makes startup refuse the non-loopback binds.
+      OCHOTONA_ALLOW_NONLOCAL_BINDS: "1"
       OCHOTONA_PROXY_BIND: 0.0.0.0
       # Bind the UI to a local address by default. Publishing it publicly is
       # an explicit, separate decision; do not add port mappings blindly.

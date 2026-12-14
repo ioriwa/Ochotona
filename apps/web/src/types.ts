@@ -41,6 +41,10 @@ export interface ObservedRouter {
 export interface ProductState {
   desiredRevision: number;
   appliedRevision: number | null;
+  exposure: {
+    localOnly: boolean;
+    nonLoopbackBinds: { source: string; bind: string; role: string }[];
+  };
   services: Service[];
   proxy: {
     component: {

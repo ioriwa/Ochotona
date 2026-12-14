@@ -5,7 +5,7 @@ import cookie from "@fastify/cookie";
 import staticPlugin from "@fastify/static";
 import type Database from "better-sqlite3";
 import type { OchotonaConfig } from "./config.js";
-import { APP_VERSION } from "./config.js";
+import { APP_VERSION, nonLoopbackBindEntries } from "./config.js";
 import { AuthManager, SESSION_COOKIE } from "./auth.js";
 import {
   createService,
@@ -123,6 +123,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return {
       desiredRevision: currentRevision(db),
       appliedRevision: latestAppliedRevision(db),
+      exposure: {
+        localOnly: nonLoopbackBindEntries(cfg).length === 0,
+        nonLoopbackBinds: nonLoopbackBindEntries(cfg),
+      },
       services,
       proxy: {
         component: traefik.getComponent(),

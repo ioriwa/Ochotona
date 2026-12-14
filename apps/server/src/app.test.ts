@@ -10,13 +10,16 @@ import { buildApp } from "./app.js";
 import type { TraefikManager } from "./traefik.js";
 import type { OchotonaConfig } from "./config.js";
 
-async function makeAppAsync(): Promise<{
+async function makeAppAsync(
+  cfgOverrides: Partial<OchotonaConfig> = {},
+): Promise<{
   app: FastifyInstance;
   db: Database.Database;
   dir: string;
 }> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ochotona-api-"));
   const cfg: OchotonaConfig = {
+    allowNonLocalBinds: false,
     stateDir: dir,
     dbPath: path.join(dir, "ochotona.db"),
     proxyConfigDir: path.join(dir, "traefik"),
@@ -29,6 +32,7 @@ async function makeAppAsync(): Promise<{
     uiPort: 8317,
     proxyApiBind: "127.0.0.1",
     proxyApiPort: 9317,
+    ...cfgOverrides,
   };
   fs.mkdirSync(cfg.proxyConfigDir, { recursive: true });
   const db = openDb(cfg.dbPath);
@@ -178,6 +182,26 @@ describe("api", () => {
     expect(body.services).toHaveLength(1);
     expect(body.proxy.health.reachable).toBe(false);
     expect(body.proxy.drift.join(" ")).toMatch(/ochotona-docs/);
+  });
+
+  it("state endpoint reports local-only exposure for default loopback binds", async () => {
+    const cookie = await setupAndLogin(ctx.app);
+    const state = await ctx.app.inject({ method: "GET", url: "/api/state", headers: { cookie } });
+    expect(state.json().exposure).toEqual({ localOnly: true, nonLoopbackBinds: [] });
+  });
+
+  it("state endpoint honestly labels an opted-in non-loopback bind as non-local", async () => {
+    const nonLocalCtx = await makeAppAsync({
+      allowNonLocalBinds: true,
+      proxyBind: "0.0.0.0",
+    });
+    const cookie = await setupAndLogin(nonLocalCtx.app);
+    const state = await nonLocalCtx.app.inject({ method: "GET", url: "/api/state", headers: { cookie } });
+    const exposure = state.json().exposure;
+    expect(exposure.localOnly).toBe(false);
+    expect(exposure.nonLoopbackBinds).toEqual([
+      { source: "OCHOTONA_PROXY_BIND", bind: "0.0.0.0", role: "the managed proxy" },
+    ]);
   });
 
   it("backup endpoint produces a manifest", async () => {

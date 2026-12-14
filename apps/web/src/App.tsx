@@ -176,6 +176,20 @@ export function App() {
       <header>
         <h1>Ochotona <span className="version">v{appVersion}</span></h1>
         <div className="statusbar">
+          {s.exposure.localOnly ? (
+            <span className="ok" title="All configured binds are loopback addresses; public reachability is refused.">
+              local only
+            </span>
+          ) : (
+            <span
+              className="warn"
+              title={s.exposure.nonLoopbackBinds
+                .map((b) => `${b.source}=${b.bind} (${b.role})`)
+                .join("\n")}
+            >
+              non-local binds configured
+            </span>
+          )}
           <span className={s.proxy.health?.reachable ? "ok" : "bad"}>
             proxy {s.proxy.health?.reachable ? "reachable" : "unreachable"}
           </span>
@@ -370,7 +384,18 @@ export function App() {
       )}
 
       <footer className="muted small">
-        Local-only mode: the managed proxy binds to a local address; public reachability is refused, not silently dropped.
+        {s.exposure.localOnly ? (
+          <>
+            Local-only mode: the managed proxy binds to a local address; public reachability is refused, not silently dropped.
+          </>
+        ) : (
+          <>
+            <span className="warn">
+              Non-local mode (explicit opt-in): {s.exposure.nonLoopbackBinds.map((b) => `${b.source}=${b.bind}`).join(", ")}. Actual exposure still depends on port publishing and firewalling.
+            </span>{" "}
+            Public reachability of services is refused, not silently dropped.
+          </>
+        )}
         DNS for *.ochotona.local and HTTPS certificates require the documented local setup path and may need connectivity.
       </footer>
     </div>

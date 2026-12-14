@@ -114,6 +114,15 @@ export interface ProxyHealth {
 export interface ProductState {
   desiredRevision: number;
   appliedRevision: number | null;
+  /**
+   * Honest reporting of the configured listen surfaces. localOnly is true
+   * only when every bind is a loopback address; non-loopback binds require
+   * an explicit opt-in and are then listed here rather than implied local.
+   */
+  exposure: {
+    localOnly: boolean;
+    nonLoopbackBinds: { source: string; bind: string; role: string }[];
+  };
   services: Service[];
   proxy: {
     component: ComponentRecord | null;
