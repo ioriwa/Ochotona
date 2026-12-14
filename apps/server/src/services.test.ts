@@ -58,6 +58,45 @@ describe("validateSpec", () => {
     expect(() => validateSpec({ ...validSpec, upstream: { host: "", port: 80 } })).toThrow();
   });
 
+  it("rejects userinfo in the upstream host (@)", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "user@10.0.0.5", port: 80 } }),
+    ).toThrow(ValidationError);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "user:pw@10.0.0.5", port: 80 } }),
+    ).toThrow(/userinfo|bare hostname/);
+  });
+
+  it("rejects an embedded port in the upstream host (colon)", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "10.0.0.5:8080", port: 80 } }),
+    ).toThrow(ValidationError);
+  });
+
+  it("rejects a query in the upstream host (?)", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "10.0.0.5?next=//evil.example", port: 80 } }),
+    ).toThrow(ValidationError);
+  });
+
+  it("rejects a fragment in the upstream host (#)", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "10.0.0.5#fragment", port: 80 } }),
+    ).toThrow(ValidationError);
+  });
+
+  it("rejects a backslash in the upstream host", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "10.0.0.5\\evil", port: 80 } }),
+    ).toThrow(ValidationError);
+  });
+
+  it("rejects percent-encoding in the upstream host (%)", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "10.0.0.5%2f", port: 80 } }),
+    ).toThrow(ValidationError);
+  });
+
   it("rejects unknown upstream protocols", () => {
     expect(() =>
       validateSpec({ ...validSpec, upstream: { host: "h", port: 80, protocol: "ftp" } }),

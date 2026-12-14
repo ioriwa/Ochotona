@@ -23,13 +23,17 @@ export function validateSpec(spec: unknown): ServiceSpec {
     throw new ValidationError("upstream must be an object");
   }
   const host = upstream.host;
-  if (
-    typeof host !== "string" ||
-    host.length === 0 ||
-    /\s/.test(host) ||
-    host.includes("/")
-  ) {
-    throw new ValidationError("upstream.host must be a non-empty hostname or IP without spaces or path");
+  if (typeof host !== "string" || host.length === 0 || /\s/.test(host)) {
+    throw new ValidationError("upstream.host must be a non-empty hostname or IP address without spaces");
+  }
+  // The host is interpolated into the rendered backend URL; anything that
+  // could change its meaning (scheme separator, userinfo, port, query,
+  // fragment, path, percent-encoding, IPv6 colons) is rejected rather than
+  // parsed. Use a dedicated upstream entry per service instead.
+  if (/[/?#@\\%:]/.test(host)) {
+    throw new ValidationError(
+      "upstream.host must be a bare hostname or IPv4 address: characters / ? # @ \\ % and embedded colons are not allowed (no scheme, userinfo, port, query or fragment)",
+    );
   }
   const port = upstream.port;
   if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
