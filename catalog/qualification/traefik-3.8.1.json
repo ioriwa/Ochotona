@@ -23,7 +23,7 @@
     {
       "name": "artifact downloaded",
       "passed": true,
-      "detail": "/srv/workspaces/ioriwa-homelab/ochotona/catalog/cache/traefik_v3.8.1_linux_amd64.tar.gz (60008829 bytes)"
+      "detail": "catalog/cache/traefik_v3.8.1_linux_amd64.tar.gz (60008829 bytes)"
     },
     {
       "name": "sha256 matches catalog metadata",
