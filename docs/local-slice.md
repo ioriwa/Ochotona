@@ -118,8 +118,8 @@ after a restore.
 
 ### Observed in the development sandbox (2026-12-14)
 
-- 88 server unit/integration tests pass (`npx vitest run` in `apps/server`),
-  plus 9 offline checks in `scripts/test-qualify-candidate.sh`:
+- 89 server unit/integration tests pass (`npx vitest run` in `apps/server`),
+  plus 10 offline checks in `scripts/test-qualify-candidate.sh`:
   renderer, spec validation incl. reachability refusal, bare-hostname
   enforcement and the ASCII-label hostname charset (NUL, zero-width and
   non-ASCII rejection, empty labels, hyphen/underscore rules), raw-text URL
