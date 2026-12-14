@@ -111,6 +111,9 @@ lifecycle through its authenticated API (`apps/server/src/updates.ts`):
   value is reported exactly as seen, in every case.
 - **Update history** (`GET /api/updates/history`, shown in the web UI):
   plans, refusals and applied/failed outcomes are persisted as operations.
+  History entries carry the platform and the observed version exactly as
+  recorded, so the UI can show applied vs selected vs failed/refused with
+  observed versions and recorded reasons — never the target by assignment.
 - **Offline behavior:** the whole flow runs from the committed catalog and
   qualification records; apply prefers the digest-verified local artifact
   cache and reports a missing artifact as unavailable. There is no fallback
@@ -165,7 +168,8 @@ what this prototype exercises. No automatic rollback is claimed.
 - `component-update.mjs --to 3.99.0` refused with the withheld reason;
   `--to 1.2.3` (absent) refused; catalog outage falls back to the cached
   revision with an explicit note.
-- 129 server unit/integration tests pass (plus 14 offline checks in
+- 129 server unit/integration tests pass (plus 5 web api-client smoke tests
+  and 14 offline checks in
   `scripts/test-qualify-candidate.sh`), including update-aware backup/restore
   (snapshot contains update-history/component records; restore after a
   simulated update reports the version mismatch explicitly), catalog validation and

@@ -177,6 +177,7 @@ restore.
 ### Observed in the development sandbox (2026-12-14; suite re-run 2026-12-15)
 
 - 129 server unit/integration tests pass (`npx vitest run` in `apps/server`),
+  5 web api-client smoke tests pass (`npx vitest run` in `apps/web`),
   plus 14 offline checks in `scripts/test-qualify-candidate.sh`:
   renderer, spec validation incl. reachability refusal, bare-hostname
   enforcement and the ASCII-label hostname charset (NUL, zero-width and

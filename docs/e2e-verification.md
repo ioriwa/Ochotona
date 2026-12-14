@@ -9,10 +9,11 @@ backup/restore including tamper refusal.
 ## Honest verification status (read first)
 
 - **Verified in the development sandbox (no inbound networking, no container
-  runtime):** the full unit/integration suite (`apps/server`: 107 tests),
-  `tsc --noEmit` (server + web), `npm run build`, the 14 offline
-  qualify-candidate checks (`scripts/test-qualify-candidate.sh`), and static
-  validation of `.github/workflows/e2e.yml`.
+  runtime):** the full unit/integration suite (`apps/server`: 129 tests), the
+  web api-client smoke suite (`apps/web`: 5 tests), `tsc --noEmit`
+  (server + web), `npm run build`, the 14 offline qualify-candidate checks
+  (`scripts/test-qualify-candidate.sh`), and static validation of
+  `.github/workflows/e2e.yml`.
 - **NOT verified anywhere yet:** the e2e script execution, the Compose bundle
   runtime, and the digest-pinned Traefik container pull. No pass is claimed
   for those. The artifacts below are prepared and ready; they need one actual
@@ -67,11 +68,66 @@ server compiled and the web bundle emitted (`dist/index.html` under
 
 ```bash
 (cd apps/server && npx vitest run)
+(cd apps/web && npx vitest run)
 bash scripts/test-qualify-candidate.sh
 ```
 
-Expected: `Test Files  9 passed (9)` / `Tests  107 passed (107)`; then
+Expected: `Test Files  10 passed (10)` / `Tests  129 passed (129)` for the
+server suite, `Tests  5 passed (5)` for the web api-client smoke suite, then
 `PASS: 14  FAIL: 0` from the qualify-candidate script.
+
+### 3a. WebUI manual click-through
+
+The scripted demo covers the API level. The browser UI is verified by build
+plus the manual flow below — one pass on a host with a browser. Every step
+maps to a behavior the backend already enforces; the UI must show it, never
+soften it.
+
+Prerequisite: `npm run build`, start with `node apps/server/dist/index.js`
+(loopback), open `http://127.0.0.1:8317`, create the admin password.
+
+1. **Exposure indicator (local-only).** The statusbar shows `local only`;
+   the hover tooltip explains loopback binds. Restart once with
+   `OCHOTONA_ALLOW_NONLOCAL_BINDS=1` and a non-loopback bind configured:
+   the statusbar switches to `non-local binds configured` listing
+   `source=bind (role)`, and the footer shows the non-local warning with
+   the same binds. The warning must not render as a neutral/ok state.
+2. **Service validation refusals.** Add service → submit an invalid spec and
+   confirm the refusal appears **inside the dialog** and stays until retried
+   or cancelled (it must not vanish with the banner): name `Bad_Name`
+   (charset), upstream host `http://a` (URL characters), `999.1.1.1`
+   (octet above 255), `010.1.1.1` (leading-zero octet), and a host longer
+   than 253 characters (length limit). Fix the spec → save succeeds and the
+   flash states it is desired state pending apply.
+3. **Soft-delete visibility.** Delete a service: it must move to the
+   `Deleted — removed on next apply` list (not disappear silently).
+   `Review changes` shows the removal; confirm & apply removes the route;
+   the deleted entry then reflects the applied removal.
+4. **Single-use confirm token (service flow).** After any apply outcome —
+   success **or** failure — the plan card disappears; retrying requires a
+   fresh plan (the token is spent server-side even on failed applies).
+5. **Component update plan flow.** In `Components & updates`: the installed
+   version/digest/state is shown; withheld versions show their recorded
+   reason and offer no plan button; a qualified non-installed version offers
+   `Plan update`. The plan card shows from → to, pinned artifact digest,
+   catalog revision, app-version constraint results, coupled-group members
+   with their real statuses, and the token expiry. `Confirm & apply update`
+   resolves the card after **any** outcome.
+6. **Honest apply statuses.** Force each outcome and check the wording:
+   - proxy reports the target → banner says applied with the observed
+     version;
+   - external-mode selection without observed adoption → banner says
+     `Not applied — selection recorded only` with the recorded reason;
+   - refusal (e.g. dequalify the candidate between plan and apply) → banner
+     says `Update refused` with the recorded reason;
+   - no silent applies anywhere: no outcome may render as success without
+     observed evidence.
+7. **Update history.** Every plan refusal, selection, failure and apply from
+   steps 5–6 appears in `Update history` with its status badge, observed
+   proxy version (when it differs from the target) and the recorded reason.
+
+Expected result of one pass: all seven steps behave as stated. This is a
+manual check; it is deliberately not part of the scripted `PASS: 28` count.
 
 ### 3. End-to-end vertical slice
 
