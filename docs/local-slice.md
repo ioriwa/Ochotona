@@ -47,13 +47,18 @@ OCHOTONA_STATE_DIR=./.ochotona node apps/server/dist/index.js
 
 Environment variables: `OCHOTONA_STATE_DIR`, `OCHOTONA_UI_BIND/PORT`,
 `OCHOTONA_PROXY_BIND/PORT`, `OCHOTONA_PROXY_API_BIND/PORT`,
-`OCHOTONA_PROXY_MODE=process|external`,
+`OCHOTONA_PROXY_MODE=process|external`, `OCHOTONA_ALLOW_NONLOCAL_BINDS`,
 `OCHOTONA_PROXY_CONFIG_DIR` (shared volume in container mode).
 
-All binds default to loopback. A non-loopback bind is flagged with an
-explicit startup warning; it is not an enforcement boundary by itself —
-actual exposure also depends on published ports and host firewalling, and
-publishing beyond loopback is a separate, deliberate decision.
+**Local-only enforcement (in code, not via DNS naming):** all binds default
+to loopback. A non-loopback bind is **refused at startup** unless the
+explicit opt-in `OCHOTONA_ALLOW_NONLOCAL_BINDS=1` (or `true`) is set. With
+the opt-in, non-loopback binds are accepted but honestly labeled: a startup
+warning per bind, `localOnly: false` plus the offending binds in
+`GET /api/state`, and a "non-local binds configured" indicator in the web
+UI. A bind address is still not the whole exposure boundary — actual
+exposure also depends on published ports and host firewalling, and
+publishing beyond loopback remains a separate, deliberate decision.
 
 ### Container mode (Compose bundle)
 
@@ -65,8 +70,11 @@ docker compose -f deploy/docker-compose.yml up -d
 Inside the bundle, the ochotona service renders the proxy configuration with
 `OCHOTONA_PROXY_BIND=0.0.0.0`, because the traefik container must listen on
 an address reachable from the container network. Host exposure stays
-loopback-only through the `127.0.0.1` port mappings; the startup warning
-about a non-loopback bind is expected in this configuration.
+loopback-only through the `127.0.0.1` port mappings. The bundle sets the
+explicit opt-in `OCHOTONA_ALLOW_NONLOCAL_BINDS=1`, so startup accepts the
+intentional non-loopback container binds — and reports the installation as
+non-local in the status API and UI; the startup warning is expected in this
+configuration. Removing the opt-in makes startup refuse those binds.
 
 The compose bundle pins the official Traefik image by digest. That digest was
 read from the Docker Hub API and **not pulled or verified** in the development
@@ -88,9 +96,13 @@ All fixtures are synthetic. Requires loopback connectivity.
 
 - Services are routed by `Host: <name>.ochotona.local`. `.local` is not
   resolvable by default; users must map names through a path they control:
-  a local DNS server, the router/UniFi DNS (later milestone), or `/etc/hosts`
-  entries for single-machine tests. Ochotona does not modify routers or DNS
-  implicitly.
+  a local DNS server, the router/UniFi DNS (manual entries only — see the
+  checklist below), or `/etc/hosts` entries for single-machine tests.
+  Ochotona does not modify routers or DNS implicitly.
+- **Local-only access is enforced by the loopback binds and the explicit
+  refusal of public/remote reachability in code — not by the DNS name.**
+  A resolvable name grants nothing by itself; the name is routing
+  convenience, never an access-control mechanism.
 - The slice proxies **HTTP only** on the client side. HTTPS for local names
   requires certificates: either the user's own CA/certificates placed behind
   the proxy (expert path), or a later milestone's documented issuance path.
@@ -102,6 +114,35 @@ All fixtures are synthetic. Requires loopback connectivity.
   operation do **not** work offline. The first component download needs
   connectivity; installed artifacts run from the verified cache.
 
+### Supported local DNS setups (checklist)
+
+PLAN.md milestone 3 asks for a verified supported local DNS setup; this is
+the evaluation, documentation-only — Ochotona performs no DNS or router
+configuration itself.
+
+1. **`/etc/hosts` (single machine, few services)** — add one line per
+   service: `127.0.0.1 <name>.ochotona.local` (or the proxy host's address).
+   Works offline, no extra software. No wildcards; manual per name.
+2. **Self-managed DNS resolver (recommended for a homelab)** — run dnsmasq,
+   Unbound, or similar on the network and add a zone/wildcard for
+   `ochotona.local` pointing at the proxy host. Works offline for all
+   services; you control records; nothing Ochotona-side changes.
+3. **Router/UniFi DNS** — manual static entries are possible. Automation via
+   the UniFi API has **not** been evaluated against a tested UniFi OS version
+   and API revision; until such verification exists it counts as an
+   unsupported-case outcome (a clear "not supported here", per PLAN.md), not
+   a silent gap.
+
+Known limitations, stated honestly:
+
+- The suffix `ochotona.local` is fixed in this slice (not configurable).
+  `.local` collides with mDNS/Bonjour/Avahi on some networks; if resolution
+  is flaky there, that is a known limitation of the fixed suffix.
+- HTTPS for local names still requires your own CA/certificates (expert
+  path); no issuance is automated.
+- DNS resolution is naming only. Removing all DNS entries does not change
+  what Ochotona enforces: binds stay loopback unless explicitly opted in.
+
 ## Backup and restore
 
 ```bash
@@ -109,22 +150,33 @@ node apps/server/dist/cli.js backup [--out file.tar.gz]
 node apps/server/dist/cli.js restore file.tar.gz --yes
 ```
 
-The backup contains a consistent SQLite snapshot (`VACUUM INTO`), the
-rendered static/dynamic proxy configuration, and a manifest binding
-application version, schema version, component versions/digests, and per-file
-SHA-256 digests. Restore validates all digests, refuses archives from a newer
-schema, and refuses restoring over a live database with a newer schema. The
-restored state includes which services were applied, so a restore does not
-silently resurrect removed access beyond what the backup itself contains —
-but an **old** backup can reintroduce services deleted after it was taken;
-review the plan after restoring and before applying. Restart the application
-after a restore.
+The backup contains a consistent SQLite snapshot (`VACUUM INTO` — including
+the services, the operations/update-history rows and the component records),
+the rendered static/dynamic proxy configuration, the on-disk component
+selection, and a manifest binding application version, schema version,
+component versions/digests, and per-file SHA-256 digests. Restore validates
+all digests, refuses archives from a newer schema, and refuses restoring over
+a live database with a newer schema.
+
+**Update-aware restore reporting:** a restore never moves installed component
+binaries — backups contain configuration and records, not artifacts. When the
+live installation differs from the backup, restore reports it explicitly
+instead of pretending compatibility: installed component newer/older than the
+backup's recorded version, digest mismatch at the same version, components
+absent from the backup, or a live selection the backup does not record. No
+automatic rollback across migrations is performed or claimed; to move a
+component version, use the update flow after restoring. The restored state
+includes which services were applied, so a restore does not silently
+resurrect removed access beyond what the backup itself contains — but an
+**old** backup can reintroduce services deleted after it was taken; review
+the plan after restoring and before applying. Restart the application after a
+restore.
 
 ## Verification status (honest separation)
 
-### Observed in the development sandbox (2026-12-14)
+### Observed in the development sandbox (2026-12-14; suite re-run 2026-12-15)
 
-- 114 server unit/integration tests pass (`npx vitest run` in `apps/server`),
+- 129 server unit/integration tests pass (`npx vitest run` in `apps/server`),
   plus 14 offline checks in `scripts/test-qualify-candidate.sh`:
   renderer, spec validation incl. reachability refusal, bare-hostname
   enforcement and the ASCII-label hostname charset (NUL, zero-width and
@@ -134,9 +186,13 @@ after a restore.
   authority validation before URL parsing (parser-divergence guards),
   delete→recreate name reuse incl. v1→v2 migration, plan
   semantics, single-use/expired/stale-token refusals, unobserved-apply
-  failure path, backup/restore round-trip, tampered/stale/newer/foreign
-  archive refusal, bind-warning behavior, API authentication and negative
-  cases, and the in-app component-update lifecycle (catalog exposure,
+  failure path, backup/restore round-trip (incl. state identity and the
+  captured update-history/component records/selection), tampered/stale/
+  newer/foreign archive refusal, update-aware restore mismatch reporting,
+  local-only bind enforcement (loopback defaults, refusal without opt-in,
+  opt-in accepted-with-warning-and-flag, state-API exposure and rendered
+  static config per mode), API authentication and negative cases, and the
+  in-app component-update lifecycle (catalog exposure,
   qualified-only planning, recorded refusals, single-use confirm tokens,
   fail-closed apply re-checks, state preservation, update history, and
   observation-based apply honesty (no "applied" without the proxy itself

@@ -131,16 +131,20 @@ qualification outcomes; it does not replace the qualification pipeline.
 
 ## Migration-aware recovery path
 
-Backups already record installed component versions and digests in the
-manifest (`docs/local-slice.md`). The documented recovery sequence after a
-bad component update:
+Backups record installed component versions and digests in the manifest and
+in the snapshot itself (operations/update-history rows and component records),
+and they capture the on-disk component selection (`docs/local-slice.md`).
+The documented recovery sequence after a bad component update:
 
 1. Stop the application.
 2. Restore the pre-update backup (`cli.js restore <archive> --yes`), which
    restores database, rendered configuration, and the recorded component
-   metadata.
-3. Re-select the previous component version (write the previous selection or
-   run `component-update.mjs --to <previous>` if it is still qualified).
+   selection. If the installed component is newer than the backup, restore
+   reports the version mismatch explicitly — it does not roll the installed
+   component back and does not pretend compatibility.
+3. Re-select the previous component version through the update flow if the
+   candidate is still qualified (the restored selection alone does not move
+   an installed binary).
 4. Restart and verify the component record and traffic.
 
 Honest limits: this slice's component (Traefik file provider) has no
@@ -150,7 +154,7 @@ rollback alone is insufficient after a destructive migration; the matching
 data/configuration backup is the recovery anchor, and that combined path is
 what this prototype exercises. No automatic rollback is claimed.
 
-## Observed verification (development sandbox, 2026-12-14)
+## Observed verification (development sandbox, 2026-12-14; suite re-run 2026-12-15)
 
 - `qualify-candidate.mjs` run for traefik 3.8.1 and 3.8.2: all checks pass
   with real downloads; digests match catalog **and** upstream checksums;
@@ -161,8 +165,10 @@ what this prototype exercises. No automatic rollback is claimed.
 - `component-update.mjs --to 3.99.0` refused with the withheld reason;
   `--to 1.2.3` (absent) refused; catalog outage falls back to the cached
   revision with an explicit note.
-- 114 server unit/integration tests pass (plus 14 offline checks in
-  `scripts/test-qualify-candidate.sh`), including catalog validation and
+- 129 server unit/integration tests pass (plus 14 offline checks in
+  `scripts/test-qualify-candidate.sh`), including update-aware backup/restore
+  (snapshot contains update-history/component records; restore after a
+  simulated update reports the version mismatch explicitly), catalog validation and
   origin-allowlist enforcement,
   resolution/withholding, selection loading, artifact digest
   verification (match, mismatch, and changed-digest cache refusal), and the
