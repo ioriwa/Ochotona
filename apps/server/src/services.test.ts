@@ -97,6 +97,61 @@ describe("validateSpec", () => {
     ).toThrow(ValidationError);
   });
 
+  it("rejects a NUL byte in the upstream host", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "10.0.0.5\u0000", port: 80 } }),
+    ).toThrow(ValidationError);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "do\u0000cs\u0000.internal", port: 80 } }),
+    ).toThrow(/printable ASCII/);
+  });
+
+  it("rejects zero-width characters in the upstream host", () => {
+    // U+200B zero-width space embedded in an otherwise valid host.
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "ap\u200bps.internal", port: 80 } }),
+    ).toThrow(ValidationError);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "\u200b10.0.0.5", port: 80 } }),
+    ).toThrow(/printable ASCII/);
+  });
+
+  it("rejects non-ASCII hosts", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "b\u00fccher.internal", port: 80 } }),
+    ).toThrow(ValidationError);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "\u30c9\u30c3\u30af.internal", port: 80 } }),
+    ).toThrow(/printable ASCII/);
+  });
+
+  it("rejects underscores in the upstream host", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "my_app.internal", port: 80 } }),
+    ).toThrow(ValidationError);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "my_app.internal", port: 80 } }),
+    ).toThrow(/no underscores|ASCII labels/);
+  });
+
+  it("rejects empty labels in the upstream host", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "10.0..5", port: 80 } }),
+    ).toThrow(ValidationError);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "trailing-dot.internal.", port: 80 } }),
+    ).toThrow(ValidationError);
+  });
+
+  it("rejects leading or trailing hyphens per label", () => {
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "-lead.internal", port: 80 } }),
+    ).toThrow(ValidationError);
+    expect(() =>
+      validateSpec({ ...validSpec, upstream: { host: "trail-.internal", port: 80 } }),
+    ).toThrow(ValidationError);
+  });
+
   it("rejects unknown upstream protocols", () => {
     expect(() =>
       validateSpec({ ...validSpec, upstream: { host: "h", port: 80, protocol: "ftp" } }),

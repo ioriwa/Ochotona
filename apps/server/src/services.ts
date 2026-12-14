@@ -5,6 +5,10 @@ import { currentRevision, nextRevision } from "./db.js";
 
 const NAME_RE = /^[a-z0-9](-?[a-z0-9])*$/;
 
+// Single DNS label: ASCII letters, digits and interior hyphens only.
+// Underscores, empty labels and leading/trailing hyphens are rejected.
+const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i;
+
 export class ValidationError extends Error {}
 
 export function validateSpec(spec: unknown): ServiceSpec {
@@ -33,6 +37,22 @@ export function validateSpec(spec: unknown): ServiceSpec {
   if (/[/?#@\\%:]/.test(host)) {
     throw new ValidationError(
       "upstream.host must be a bare hostname or IPv4 address: characters / ? # @ \\ % and embedded colons are not allowed (no scheme, userinfo, port, query or fragment)",
+    );
+  }
+  // Explicitly refuse control characters (incl. NUL), format/zero-width
+  // characters and anything non-ASCII. These can survive string handling
+  // and diverge between parsers (WHATWG URL vs curl) or terminal output.
+  if (/[^\x21-\x7e]/.test(host)) {
+    throw new ValidationError(
+      "upstream.host must consist of printable ASCII characters only (control characters, zero-width characters and non-ASCII text are not allowed)",
+    );
+  }
+  // Strict hostname charset: dot-separated labels of ASCII letters, digits
+  // and interior hyphens; no empty labels, no leading/trailing hyphens per
+  // label, no underscores.
+  if (!host.split(".").every((label) => HOST_LABEL_RE.test(label))) {
+    throw new ValidationError(
+      "upstream.host must be dot-separated ASCII labels of letters, digits and interior hyphens: no empty labels, no leading or trailing hyphen per label, no underscores",
     );
   }
   const port = upstream.port;
