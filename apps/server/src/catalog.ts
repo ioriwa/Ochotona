@@ -52,6 +52,54 @@ export interface ValidateResult {
   errors: string[];
 }
 
+/**
+ * Permitted download origins per component. The allowlist lives in
+ * application code, not in the catalog: a tampered catalog that could also
+ * rewrite its own allowlist would provide no tamper resistance. The
+ * allowlist pins the download origin only; digest checks verify content.
+ * The checksum URL derived for the upstream double check must satisfy the
+ * same allowlist (see artifactChecksumUrl).
+ */
+export const COMPONENT_URL_ALLOWLIST: Record<
+  string,
+  { hostname: string; pathPrefix?: string }[]
+> = {
+  traefik: [
+    { hostname: "github.com", pathPrefix: "/traefik/traefik/releases/download/" },
+  ],
+};
+
+export function isAllowedArtifactUrl(component: string, url: string): boolean {
+  const rules = COMPONENT_URL_ALLOWLIST[component];
+  if (!rules) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:") return false;
+  return rules.some(
+    (r) =>
+      parsed.hostname === r.hostname &&
+      (!r.pathPrefix || parsed.pathname.startsWith(r.pathPrefix)),
+  );
+}
+
+/**
+ * Derive the upstream published-checksums URL for an artifact URL and
+ * refuse anything that is not itself an allowlisted origin. Returns null
+ * when derivation fails or the result is outside the allowlist.
+ */
+export function artifactChecksumUrl(component: string, artifactUrl: string): string | null {
+  if (!isAllowedArtifactUrl(component, artifactUrl)) return null;
+  // Traefik publishes traefik_vX.Y.Z_checksums.txt beside its assets.
+  const checksumsUrl = artifactUrl.replace(/_linux_amd64\.tar\.gz$/, "_checksums.txt");
+  if (checksumsUrl === artifactUrl) return null;
+  if (!isAllowedArtifactUrl(component, checksumsUrl)) return null;
+  return checksumsUrl;
+}
+
 export function validateCatalog(json: unknown): ValidateResult {
   const errors: string[] = [];
   if (typeof json !== "object" || json === null) {
@@ -90,6 +138,13 @@ export function validateCatalog(json: unknown): ValidateResult {
         const a = art as Record<string, unknown>;
         if (typeof a.url !== "string" || !a.url.startsWith("https://")) {
           errors.push(`${component}/${version}/${platform}: url must be https`);
+        } else if (
+          COMPONENT_URL_ALLOWLIST[component] &&
+          !isAllowedArtifactUrl(component, a.url)
+        ) {
+          errors.push(
+            `${component}/${version}/${platform}: url must be downloaded from an allowlisted upstream origin (${COMPONENT_URL_ALLOWLIST[component].map((r) => r.hostname + (r.pathPrefix ?? "")).join(", ")})`,
+          );
         }
         if (typeof a.sha256 !== "string" || !SHA256_RE.test(a.sha256)) {
           errors.push(`${component}/${version}/${platform}: sha256 must be 64 hex chars`);

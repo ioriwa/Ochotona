@@ -4,9 +4,14 @@
  *
  * Automated qualification steps:
  *   1. validate the catalog revision containing the candidate
- *   2. download the exact artifact referenced by catalog metadata
+ *   2. download the exact artifact referenced by catalog metadata, only from
+ *      an allowlisted upstream origin (host allowlist enforced in catalog
+ *      validation and re-checked here)
  *   3. verify its SHA-256 against the catalog AND against the upstream
- *      release's published checksums (a tampered catalog cannot pass)
+ *      release's published checksums. Both digest sources protect against
+ *      content corruption; the origin allowlist is what stops a tampered
+ *      catalog that points artifact and checksum URLs at attacker hosts —
+ *      such a catalog fails validation instead of passing both checks.
  *   4. run the binary's own version check
  *   5. run a configuration-load smoke test with the real binary
  *   6. write a qualification record and mark the entry qualified, or mark it
@@ -21,7 +26,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { loadCatalogFile, validateCatalog } from "../apps/server/dist/catalog.js";
+import { loadCatalogFile, validateCatalog, isAllowedArtifactUrl, artifactChecksumUrl } from "../apps/server/dist/catalog.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -97,6 +102,16 @@ if (!check("artifact metadata present", () => {
   finish();
 }
 
+if (!check("artifact url uses an allowlisted upstream origin", () => {
+  if (!isAllowedArtifactUrl(component, artifact.url)) {
+    fail(`${artifact.url} is outside the allowlisted origins for '${component}'`);
+  }
+  return artifact.url;
+})) {
+  record.withheldReason = "artifact url outside allowlisted origins";
+  finish();
+}
+
 // 2. Download exact artifact (cached).
 fs.mkdirSync(cacheDir, { recursive: true });
 fs.mkdirSync(workDir, { recursive: true });
@@ -122,10 +137,13 @@ if (!check("sha256 matches catalog metadata", () => {
   finish();
 }
 
-// 3b. Digest against upstream published checksums (tamper resistance).
+// 3b. Digest against upstream published checksums (content verification;
+// the origin allowlist above keeps both digest sources honest).
 if (!check("sha256 matches upstream release checksums", () => {
-  // Traefik publishes traefik_vX.Y.Z_checksums.txt beside its assets.
-  const checksumsUrl = artifact.url.replace(/_linux_amd64\.tar\.gz$/, "_checksums.txt");
+  const checksumsUrl = artifactChecksumUrl(component, artifact.url);
+  if (!checksumsUrl) {
+    fail(`no allowlisted upstream checksums URL derivable for ${artifact.url}`);
+  }
   const checksumsFile = path.join(cacheDir, path.basename(checksumsUrl));
   if (!fs.existsSync(checksumsFile)) {
     execFileSync("curl", ["-sSLf", "-o", checksumsFile, checksumsUrl], { stdio: "inherit" });

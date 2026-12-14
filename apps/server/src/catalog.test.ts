@@ -7,10 +7,14 @@ import {
   resolveCandidate,
   compareSemver,
   loadCatalogFile,
+  isAllowedArtifactUrl,
+  artifactChecksumUrl,
   type CatalogFile,
 } from "./catalog.js";
 
 const DIGEST = "a".repeat(64);
+const TRAEFIK_URL = (v: string) =>
+  `https://github.com/traefik/traefik/releases/download/v${v}/traefik_v${v}_linux_amd64.tar.gz`;
 
 function baseCatalog(): CatalogFile {
   return {
@@ -21,13 +25,13 @@ function baseCatalog(): CatalogFile {
         "3.8.2": {
           status: "qualified",
           qualification: "catalog/qualification/traefik-3.8.2.json",
-          platforms: { linux_amd64: { url: "https://example.invalid/x.tar.gz", sha256: DIGEST } },
+          platforms: { linux_amd64: { url: TRAEFIK_URL("3.8.2"), sha256: DIGEST } },
           group: "local-proxy",
         },
         "3.9.0": {
           status: "withheld",
           withheldReason: "breaking API change in file provider contract",
-          platforms: { linux_amd64: { url: "https://example.invalid/y.tar.gz", sha256: DIGEST } },
+          platforms: { linux_amd64: { url: TRAEFIK_URL("3.9.0"), sha256: DIGEST } },
         },
       },
     },
@@ -72,6 +76,42 @@ describe("validateCatalog", () => {
     c2.components.traefik["v3.8"] = c2.components.traefik["3.8.2"];
     delete c2.components.traefik["3.8.2"];
     expect(validateCatalog(c2).ok).toBe(false);
+  });
+
+  it("rejects artifact URLs outside the allowlisted upstream origins", () => {
+    const c = baseCatalog();
+    c.components.traefik["3.8.2"].platforms.linux_amd64.url =
+      "https://attacker.example/traefik_v3.8.2_linux_amd64.tar.gz";
+    const r = validateCatalog(c);
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(" ")).toMatch(/allowlisted upstream origin/);
+  });
+
+  it("rejects the right host with a wrong path prefix", () => {
+    const c = baseCatalog();
+    c.components.traefik["3.8.2"].platforms.linux_amd64.url =
+      "https://github.com/someone-else/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz";
+    expect(validateCatalog(c).ok).toBe(false);
+  });
+
+  it("keeps a derived checksum URL on the allowlisted origin", () => {
+    const url = TRAEFIK_URL("3.8.2");
+    const checksums = artifactChecksumUrl("traefik", url);
+    expect(checksums).toBe(
+      "https://github.com/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_checksums.txt",
+    );
+    expect(isAllowedArtifactUrl("traefik", checksums!)).toBe(true);
+  });
+
+  it("refuses checksum URL derivation for foreign artifact hosts", () => {
+    // A tampered catalog pointing at attacker hosts must not yield a
+    // 'trusted' checksum URL, for either the artifact or the checksum side.
+    expect(artifactChecksumUrl("traefik", "https://attacker.example/x_linux_amd64.tar.gz")).toBeNull();
+    expect(isAllowedArtifactUrl("traefik", "https://attacker.example/traefik_v3.8.2_checksums.txt")).toBe(false);
+    // Same host but outside the release path: still refused.
+    expect(artifactChecksumUrl("traefik", "https://github.com/attacker/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz")).toBeNull();
+    // Non-derivable asset name: refused rather than guessed.
+    expect(artifactChecksumUrl("traefik", TRAEFIK_URL("3.8.2").replace(".tar.gz", ".zip"))).toBeNull();
   });
 });
 

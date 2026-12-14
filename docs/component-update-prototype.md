@@ -26,10 +26,18 @@ boundary (`apps/server/src/catalog.ts`).
 
 For a candidate version:
 
-1. validates the catalog revision containing it,
-2. downloads the exact referenced artifact,
+1. validates the catalog revision containing it, including the **host
+   allowlist**: artifact URLs (and the derived upstream checksums URL) must
+   point at allowlisted upstream origins — for traefik, `github.com` under
+   `traefik/traefik` releases. The allowlist lives in application code, not
+   in the catalog, so a tampered catalog cannot rewrite it,
+2. downloads the exact referenced artifact (re-checking the origin
+   allowlist before downloading),
 3. verifies SHA-256 against **both** the catalog and the upstream release's
-   published checksums (a tampered catalog alone cannot pass),
+   published checksums. The digest pair protects the content against
+   corruption; the origin allowlist is what stops a tampered catalog that
+   points artifact and checksum URLs at attacker hosts — such a catalog
+   fails validation instead of passing both checks,
 4. runs the binary's own version check,
 5. runs a configuration-load smoke test with the real binary,
 6. writes `catalog/qualification/<component>-<version>.json` and marks the
