@@ -156,6 +156,28 @@ describe("validateCatalog", () => {
     expect(isAllowedArtifactUrl("traefik", TRAEFIK_URL("3.8.2"))).toBe(true);
     expect(isAllowedArtifactUrl("traefik", "https://github.com:443/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz")).toBe(true);
   });
+
+  it("pins allowlisted artifact URLs to the default https port (R3-4)", () => {
+    const base = "https://github.com{PORT}/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz";
+    const withPort = (port: string) => base.replace("{PORT}", port);
+    // Non-default explicit ports are refused even on an allowlisted host:
+    // they previously passed the allowlist and only failed at fetch time.
+    expect(isAllowedArtifactUrl("traefik", withPort(":8443"))).toBe(false);
+    expect(isAllowedArtifactUrl("traefik", withPort(":0"))).toBe(false);
+    expect(isAllowedArtifactUrl("traefik", withPort(":80"))).toBe(false);
+    // Padded/odd variants a parser would normalize are refused on raw text.
+    expect(isAllowedArtifactUrl("traefik", withPort(":0443"))).toBe(false);
+    expect(isAllowedArtifactUrl("traefik", withPort(":"))).toBe(false);
+    expect(isAllowedArtifactUrl("traefik", withPort(":https"))).toBe(false);
+    // The https default is accepted, written explicitly or implicitly.
+    expect(isAllowedArtifactUrl("traefik", withPort(""))).toBe(true);
+    expect(isAllowedArtifactUrl("traefik", withPort(":443"))).toBe(true);
+    // Port-pinned variants must not yield a 'trusted' checksum URL either.
+    expect(artifactChecksumUrl("traefik", withPort(":8443"))).toBeNull();
+    expect(artifactChecksumUrl("traefik", withPort(":443"))).toBe(
+      "https://github.com:443/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_checksums.txt",
+    );
+  });
 });
 
 describe("resolveCandidate", () => {

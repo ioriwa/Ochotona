@@ -89,7 +89,16 @@ export function isAllowedArtifactUrl(component: string, url: string): boolean {
   // Userinfo is never legitimate for artifact downloads and is a classic
   // parser-divergence vector; reject before any parser sees it.
   if (authority.includes("@")) return false;
-  const rawHostname = authority.replace(/:\d*$/, "");
+  // Port pinning (review-3 finding R3-4): artifact downloads are https-only,
+  // so the only acceptable explicit port is the https default, written
+  // literally as "443". Any other explicit port (including :0, :8443, padded
+  // variants like :0443, or an empty port) is refused on the raw text, before
+  // a parser could normalize it. Previously any port was stripped, so
+  // https://github.com:8443/... passed the allowlist and only failed later
+  // at fetch time.
+  const colon = authority.indexOf(":");
+  const rawHostname = colon >= 0 ? authority.slice(0, colon) : authority;
+  if (colon >= 0 && authority.slice(colon + 1) !== "443") return false;
   if (!RAW_HOSTNAME_RE.test(rawHostname)) return false;
   let parsed: URL;
   try {
