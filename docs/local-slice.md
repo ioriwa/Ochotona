@@ -40,9 +40,14 @@ OCHOTONA_STATE_DIR=./.ochotona node apps/server/dist/index.js
 ```
 
 Environment variables: `OCHOTONA_STATE_DIR`, `OCHOTONA_UI_BIND/PORT`,
-`OCHOTONA_PROXY_BIND/PORT` (local-only enforcement boundary),
-`OCHOTONA_PROXY_API_BIND/PORT`, `OCHOTONA_PROXY_MODE=process|external`,
+`OCHOTONA_PROXY_BIND/PORT`, `OCHOTONA_PROXY_API_BIND/PORT`,
+`OCHOTONA_PROXY_MODE=process|external`,
 `OCHOTONA_PROXY_CONFIG_DIR` (shared volume in container mode).
+
+All binds default to loopback. A non-loopback bind is flagged with an
+explicit startup warning; it is not an enforcement boundary by itself —
+actual exposure also depends on published ports and host firewalling, and
+publishing beyond loopback is a separate, deliberate decision.
 
 ### Container mode (Compose bundle)
 
@@ -50,6 +55,12 @@ Environment variables: `OCHOTONA_STATE_DIR`, `OCHOTONA_UI_BIND/PORT`,
 docker compose -f deploy/docker-compose.yml up -d
 # UI published on 127.0.0.1:8317; proxy on 127.0.0.1:8080.
 ```
+
+Inside the bundle, the ochotona service renders the proxy configuration with
+`OCHOTONA_PROXY_BIND=0.0.0.0`, because the traefik container must listen on
+an address reachable from the container network. Host exposure stays
+loopback-only through the `127.0.0.1` port mappings; the startup warning
+about a non-loopback bind is expected in this configuration.
 
 The compose bundle pins the official Traefik image by digest. That digest was
 read from the Docker Hub API and **not pulled or verified** in the development

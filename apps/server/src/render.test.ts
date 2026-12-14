@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { renderDynamicConfig, renderDynamicConfigYaml, LOCAL_DOMAIN } from "./render.js";
+import { writeStaticConfig } from "./traefik.js";
+import type { OchotonaConfig } from "./config.js";
 import type { Service } from "./types.js";
 
 function svc(name: string, host = "10.0.0.5", port = 3000, deleted = false): Service {
@@ -54,5 +59,47 @@ describe("renderDynamicConfig", () => {
     const yaml = renderDynamicConfigYaml([svc("docs")]);
     const parsed = parse(yaml) as ReturnType<typeof renderDynamicConfig>;
     expect(parsed.http.routers["ochotona-docs"].rule).toContain("docs.ochotona.local");
+  });
+});
+
+describe("writeStaticConfig", () => {
+  function tempCfg(overrides: Partial<OchotonaConfig>): OchotonaConfig {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ochotona-static-"));
+    const proxyConfigDir = path.join(dir, "traefik");
+    fs.mkdirSync(proxyConfigDir, { recursive: true });
+    return {
+      stateDir: dir,
+      dbPath: path.join(dir, "ochotona.db"),
+      proxyConfigDir,
+      componentsDir: path.join(dir, "components"),
+      backupDir: path.join(dir, "backups"),
+      proxyBind: "127.0.0.1",
+      proxyPort: 8080,
+      uiBind: "127.0.0.1",
+      uiPort: 8317,
+      proxyApiBind: "127.0.0.1",
+      proxyApiPort: 9317,
+      ...overrides,
+    };
+  }
+
+  async function renderedStatic(cfg: OchotonaConfig): Promise<Record<string, any>> {
+    const { parse } = await import("yaml");
+    const staticPath = writeStaticConfig(cfg);
+    return parse(fs.readFileSync(staticPath, "utf8")) as Record<string, any>;
+  }
+
+  it("renders a loopback web entrypoint in process mode", async () => {
+    const parsed = await renderedStatic(tempCfg({}));
+    expect(parsed.entryPoints.web.address).toBe("127.0.0.1:8080");
+    expect(parsed.entryPoints.traefik.address).toBe("127.0.0.1:9317");
+  });
+
+  it("renders a container-network web entrypoint when configured", async () => {
+    const parsed = await renderedStatic(
+      tempCfg({ proxyBind: "0.0.0.0", proxyApiBind: "traefik" }),
+    );
+    expect(parsed.entryPoints.web.address).toBe("0.0.0.0:8080");
+    expect(parsed.entryPoints.traefik.address).toBe("traefik:9317");
   });
 });

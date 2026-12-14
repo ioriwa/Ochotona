@@ -23,6 +23,13 @@ services:
       OCHOTONA_PROXY_CONFIG_DIR: /shared/traefik
       OCHOTONA_PROXY_API_BIND: traefik
       OCHOTONA_PROXY_API_PORT: "9317"
+      # The traefik container must listen on an address reachable from the
+      # container network, so the rendered static config binds 0.0.0.0
+      # *inside* the containers. Host exposure remains loopback-only via the
+      # 127.0.0.1 port mapping on the traefik service below; changing that
+      # mapping is a separate, explicit access decision. The application
+      # flags non-loopback binds at startup — that warning is expected here.
+      OCHOTONA_PROXY_BIND: 0.0.0.0
       # Bind the UI to a local address by default. Publishing it publicly is
       # an explicit, separate decision; do not add port mappings blindly.
       OCHOTONA_UI_BIND: 0.0.0.0
