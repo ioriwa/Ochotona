@@ -92,6 +92,15 @@ preserves local administration and record revocations that remain unconfirmed.
 
 The supported distribution owns component versions, configuration generation,
 persistent volumes, health reporting, upgrades, backup, and recovery instructions.
+Ownership means a shared product lifecycle, not forcing component versions to
+change only with an Ochotona application release. Automatically install and run
+original upstream artifacts through supported APIs/configuration interfaces;
+avoid copying/forking their server code merely to distribute them. Compatible
+upstream updates should be discovered and qualified automatically, with no routine
+manual source change, application release, or per-version manual test required.
+The runtime may consume separately authenticated compatibility catalog revisions
+and apply an explicitly selected update policy. Coupled component groups still
+need a verified supported combination and migration sequence.
 Users should not need each bundled component's separate management dashboard for
 ordinary Ochotona workflows. Existing externally managed components may become an
 advanced option later, but cannot be the prerequisite for the normal local mode.
@@ -100,6 +109,13 @@ Backups must account for configuration, mappings to provider resources,
 credentials, and relevant local certificate/state data. The exact persistence
 and secret-management design is still open. Do not equate backing up policy
 files alone with a complete product backup.
+
+New upstream fixes and behavior can benefit users through component-only updates.
+Provider-native features can remain accessible through an explicitly supported
+native/expert path. A new Ochotona UI or policy meaning requires deliberate
+integration, not automatic interpretation of an API schema. Qualifying an update
+does not authorize its installation on an externally managed provider. See
+[component lifecycle and compatibility](updates.md) for boundaries and tests.
 
 ## Scope and acceptance
 

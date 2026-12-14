@@ -10,6 +10,9 @@ persistence, and a managed reverse proxy. It exposes one coherent setup and
 administration flow. A Compose bundle is one packaging candidate; it is not yet
 implemented or selected. Internal service boundaries are implementation details,
 not extra products the user must assemble.
+Provision original upstream artifacts through that installation flow instead of
+embedding or forking their source. A managed local component may be downloaded
+and run as its own container while remaining part of one supported product.
 
 The control component handles configuration and orchestration. The bundled
 proxy handles service traffic. Reusing an established proxy allows that traffic
@@ -87,9 +90,16 @@ A remote outage affects the corresponding remote operations, not the whole UI.
 Availability of DNS, TLS renewal, and identity must be tested separately; local
 persistence alone does not establish full offline operation.
 
-The package needs coordinated component versions, health checks, persistent data,
-upgrade/migration handling, and a tested backup/restore path. Details such as
-non-root execution, local control-socket access, secrets, and network exposure
+The package needs verified compatible component versions, health checks,
+persistent data, upgrade/migration handling, and a tested backup/restore path.
+Component releases are independent of application releases: qualify compatible
+upstream candidates through automated tests and separately published catalog
+metadata. The installed runtime verifies the catalog and exact artifacts, checks
+its supported contract and dependency groups, and applies the user's selected
+policy. New application code is required for actual integration changes, not for
+every compatible original artifact update. See [updates.md](updates.md).
+
+Details such as non-root execution, local control-socket access, secrets, and network exposure
 must be designed and reviewed before shipping an installer. No particular
 network exposure is authorized by this document.
 

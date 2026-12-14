@@ -16,6 +16,13 @@ install each component separately. Pangolin and NetBird are optional external
 integrations; standalone local use must not require either. Local-first does not
 require hand-edited files or prohibit a local database.
 
+Read [component lifecycle and upstream compatibility](docs/updates.md). Install
+and manage original upstream artifacts rather than vendoring/forking proxy or
+provider server code merely for packaging. Compatible component updates must
+not inherently require an Ochotona application release: automate qualification
+and independently version update metadata. Preserve the distinction between
+upstream behavior improvements and new native Ochotona UI/policy semantics.
+
 Preserve local operation without mandatory cloud connectivity, explicit consent
 before publishing services, and separation of local access from remote
 authentication. Verify provider capabilities against a pinned version before
