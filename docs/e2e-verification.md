@@ -9,7 +9,7 @@ backup/restore including tamper refusal.
 ## Honest verification status (read first)
 
 - **Verified in the development sandbox (no inbound networking, no container
-  runtime):** the full unit/integration suite (`apps/server`: 129 tests), the
+  runtime):** the full unit/integration suite (`apps/server`: 144 tests), the
   web api-client smoke suite (`apps/web`: 5 tests), `tsc --noEmit`
   (server + web), `npm run build`, the 14 offline qualify-candidate checks
   (`scripts/test-qualify-candidate.sh`), and static validation of
@@ -72,7 +72,7 @@ server compiled and the web bundle emitted (`dist/index.html` under
 bash scripts/test-qualify-candidate.sh
 ```
 
-Expected: `Test Files  10 passed (10)` / `Tests  129 passed (129)` for the
+Expected: `Test Files  11 passed (11)` / `Tests  144 passed (144)` for the
 server suite, `Tests  5 passed (5)` for the web api-client smoke suite, then
 `PASS: 14  FAIL: 0` from the qualify-candidate script.
 

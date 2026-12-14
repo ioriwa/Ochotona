@@ -168,7 +168,7 @@ what this prototype exercises. No automatic rollback is claimed.
 - `component-update.mjs --to 3.99.0` refused with the withheld reason;
   `--to 1.2.3` (absent) refused; catalog outage falls back to the cached
   revision with an explicit note.
-- 129 server unit/integration tests pass (plus 5 web api-client smoke tests
+- 144 server unit/integration tests pass (plus 5 web api-client smoke tests
   and 14 offline checks in
   `scripts/test-qualify-candidate.sh`), including update-aware backup/restore
   (snapshot contains update-history/component records; restore after a
