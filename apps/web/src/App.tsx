@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import type { Plan, ProductState, Service, ServiceSpec } from "./types";
+import type {
+  CatalogExposure, Plan, ProductState, Service, ServiceSpec, UpdateHistoryEntry, UpdatePlanView,
+} from "./types";
 import "./styles.css";
 
 const EMPTY_SPEC: ServiceSpec = {
@@ -18,6 +20,9 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<Service | "new" | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [catalog, setCatalog] = useState<CatalogExposure | null>(null);
+  const [updatePlan, setUpdatePlan] = useState<UpdatePlanView | null>(null);
+  const [updates, setUpdates] = useState<UpdateHistoryEntry[]>([]);
   const [busy, setBusy] = useState(false);
 
   const refresh = async () => {
@@ -28,6 +33,8 @@ export function App() {
       if (s.authenticated) {
         setAuthed(true);
         setState(await api.state());
+        setCatalog(await api.catalog());
+        setUpdates((await api.updateHistory()).updates);
       } else {
         setAuthed(false);
       }
@@ -132,6 +139,37 @@ export function App() {
     }
   };
 
+  const doPlanUpdate = async (component: string, version: string) => {
+    setBusy(true);
+    try {
+      setUpdatePlan(await api.planUpdate(component, version));
+    } catch (err) {
+      flash(null, (err as Error).message);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doApplyUpdate = async () => {
+    if (!updatePlan) return;
+    setBusy(true);
+    try {
+      const res = await api.applyUpdate(updatePlan.confirmToken);
+      setUpdatePlan(null);
+      flash(
+        `Component update ${res.result.status}. ${res.result.observed?.healthReachable ? "Proxy observed reachable after the update." : "No observed proxy confirmation."}`,
+        res.result.error,
+      );
+      await refresh();
+    } catch (err) {
+      flash(null, (err as Error).message);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const s = state!;
   return (
     <div className="page">
@@ -229,6 +267,104 @@ export function App() {
             </button>
             <button onClick={() => setPlan(null)} disabled={busy}>Discard</button>
             <span className="muted small">Token expires {new Date(plan.tokenExpiresAt).toLocaleTimeString()}</span>
+          </div>
+        </section>
+      )}
+
+      {catalog && (
+        <section className="card">
+          <h2>Components &amp; updates</h2>
+          <p className="muted small">
+            Application version stays {catalog.appVersion}; component versions update independently through qualified catalog candidates.
+            {catalog.catalog.available ? (
+              <> Catalog revision {catalog.catalog.revision}{catalog.catalog.fromCache ? " (cached)" : ""}.</>
+            ) : (
+              <span className="warn"> Catalog unavailable: {catalog.catalog.errors.join("; ") || "no valid revision"}.</span>
+            )}
+          </p>
+          {catalog.components.map((c) => (
+            <div key={c.name}>
+              <h3>
+                {c.name}{" "}
+                {c.installed && (
+                  <span className="muted small">
+                    installed {c.installed.version} · {c.installed.artifactDigest.slice(0, 12)}… · {c.installed.state}
+                  </span>
+                )}
+              </h3>
+              <table>
+                <thead>
+                  <tr><th>Version</th><th>Qualification</th><th>Artifact digest</th><th>Group / constraints</th><th></th></tr>
+                </thead>
+                <tbody>
+                  {c.versions.map((v) => {
+                    const isInstalled = c.installed?.version === v.version;
+                    const canPlan = v.status === "qualified" && !isInstalled && catalog.catalog.available;
+                    return (
+                      <tr key={v.version}>
+                        <td>{v.version}{isInstalled && <span className="badge applied"> installed</span>}</td>
+                        <td>
+                          <span className={`badge ${v.status === "qualified" ? "applied" : v.status === "withheld" ? "error" : "draft"}`}>{v.status}</span>
+                          {v.withheldReason && <div className="muted small">{v.withheldReason}</div>}
+                        </td>
+                        <td className="muted small">{v.platforms.map((p) => `${p.platform}: ${p.sha256.slice(0, 12)}…`).join(", ")}</td>
+                        <td className="muted small">
+                          {v.group ? `group ${v.group}` : ""}
+                          {v.constraints?.minAppVersion ? ` · app ≥ ${v.constraints.minAppVersion}` : ""}
+                          {v.constraints?.maxAppVersion ? ` · app ≤ ${v.constraints.maxAppVersion}` : ""}
+                        </td>
+                        <td>
+                          {canPlan && (
+                            <button onClick={() => doPlanUpdate(c.name, v.version)} disabled={busy}>
+                              Plan update
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ))}
+          {updates.length > 0 && (
+            <>
+              <h3>Update history</h3>
+              <ul className="muted small">
+                {updates.slice(0, 5).map((u) => (
+                  <li key={u.id}>
+                    <span className={`badge ${u.status === "applied" ? "applied" : u.status === "refused" ? "error" : "draft"}`}>{u.status}</span>{" "}
+                    {u.component} {u.fromVersion ?? "none"} → {u.toVersion} · {new Date(u.createdAt).toLocaleString()}
+                    {u.error ? <span className="error"> — {u.error}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+
+      {updatePlan && (
+        <section className="card plan">
+          <h2>Planned component update</h2>
+          <ul>
+            <li>{updatePlan.component} {updatePlan.fromVersion ?? "(none)"} → <strong>{updatePlan.toVersion}</strong> ({updatePlan.platform})</li>
+            <li>Artifact digest {updatePlan.artifactDigest.slice(0, 16)}… (catalog revision {updatePlan.catalogRevision})</li>
+            <li>
+              App version {updatePlan.appVersion} satisfies constraints:{" "}
+              {updatePlan.constraints.appVersionSatisfiesMin && updatePlan.constraints.appVersionSatisfiesMax ? " yes" : " no"}
+            </li>
+            {updatePlan.group && (
+              <li>
+                Coupled group '{updatePlan.group.name}' moves together: {updatePlan.group.members.join(", ")} (all qualified)
+              </li>
+            )}
+          </ul>
+          <p className="warn">The component reference is updated in place; services and persisted data are preserved.</p>
+          <div className="row">
+            <button onClick={doApplyUpdate} disabled={busy}>Confirm &amp; apply update</button>
+            <button onClick={() => setUpdatePlan(null)} disabled={busy}>Discard</button>
+            <span className="muted small">Token expires {new Date(updatePlan.tokenExpiresAt).toLocaleTimeString()}</span>
           </div>
         </section>
       )}

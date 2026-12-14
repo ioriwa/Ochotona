@@ -1,4 +1,4 @@
-import type { Plan, ProductState, Service, ServiceSpec } from "./types";
+import type { CatalogExposure, Plan, ProductState, Service, ServiceSpec, UpdateHistoryEntry, UpdatePlanView } from "./types";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -31,4 +31,29 @@ export const api = {
     req<{ service: Service }>(`/api/services/${id}`, { method: "PUT", body: JSON.stringify({ spec }) }),
   deleteService: (id: string) => req<{ service: Service }>(`/api/services/${id}`, { method: "DELETE" }),
   createBackup: () => req<{ path: string }>("/api/backup", { method: "POST" }),
+  catalog: () => req<CatalogExposure>("/api/catalog"),
+  planUpdate: (component: string, version: string, platform = "linux_amd64") =>
+    req<UpdatePlanView>("/api/updates/plan", {
+      method: "POST",
+      body: JSON.stringify({ component, version, platform }),
+    }),
+  applyUpdate: async (confirmToken: string) => {
+    // Refused/failed applies carry their honest reason inside `result`, so
+    // surface that instead of a bare HTTP status.
+    const res = await fetch("/api/updates/apply", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirmToken }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      result?: { status: string; error: string | null };
+      error?: string;
+    };
+    if (!res.ok) {
+      throw new Error(body.result?.error ?? body.error ?? `HTTP ${res.status}`);
+    }
+    return body as { result: { status: string; error: string | null; observed: { healthReachable: boolean } | null } };
+  },
+  updateHistory: () => req<{ updates: UpdateHistoryEntry[] }>("/api/updates/history"),
 };
