@@ -44,7 +44,11 @@ For a candidate version:
    entry `qualified`, or marks it `withheld` with an actionable reason.
 
 A failed qualification withholds the candidate; the working installation and
-the catalog remain valid (re-validated after every metadata change).
+the catalog remain valid (re-validated after every metadata change). A run
+that changes catalog metadata bumps the catalog `revision` (date-stamped
+revisions advance within the day, restart at `.1` on a new day) and refreshes
+`generatedAt`, so consumers can distinguish catalog identities instead of
+seeing changed metadata under the same revision string.
 
 ### Component update (`scripts/component-update.mjs`)
 
@@ -60,6 +64,50 @@ component version:
 - records `components/selection.json` (version, digest, catalog revision,
   app version at selection). The application consumes the selection on its
   next start; its own version never changes as a consequence.
+
+### In-app update lifecycle (application side)
+
+The update flow is no longer script-only. With the application version
+fixed, the running application exposes and executes the same qualified-only
+lifecycle through its authenticated API (`apps/server/src/updates.ts`):
+
+- **Catalog exposure** (`GET /api/catalog`, mirrored in the web UI):
+  components and versions with qualification status (`qualified` /
+  `withheld` / `candidate`; versions absent from the catalog are treated as
+  unknown), the installed version/digest, constraints and coupled groups.
+  Only artifact **digests** are exposed; catalog-controlled URLs are never
+  echoed, and downloads remain behind the reviewed origin allowlist +
+  default-port pin in `catalog.ts`.
+- **Update plan** (`POST /api/updates/plan`): an explicit plan for a
+  QUALIFIED candidate only — from→to version, platform, pinned artifact
+  digest, catalog revision, app-version constraint check results, and the
+  coupled-group members that must move together. Withheld, candidate and
+  unknown versions are refused with clear reasons and a **recorded refusal**
+  (operations row, `kind=component-update`, `status=refused`) and no side
+  effects on the installation.
+- **Apply** (`POST /api/updates/apply`): reuses the established
+  plan/confirmation pattern — server-side single-use confirm token with
+  expiry, no silent apply. Apply re-checks fail-closed against the current
+  catalog: candidate still qualified, digest unchanged vs the plan, coupled
+  group still consistent, artifact verifiable locally. In process mode the
+  managed binary is swapped in place (old process stopped, new one started
+  with the same rendered configuration); in external/digest-pinned container
+  mode the selection is recorded for the separately managed proxy. Services
+  and persisted data are preserved — no service deletion/recreate, the
+  dynamic configuration is not rewritten. "applied" is recorded only with
+  observed proxy evidence; an unreachable proxy yields an honest `failed`
+  with the component record flagged `error`.
+- **Update history** (`GET /api/updates/history`, shown in the web UI):
+  plans, refusals and applied/failed outcomes are persisted as operations.
+- **Offline behavior:** the whole flow runs from the committed catalog and
+  qualification records; apply prefers the digest-verified local artifact
+  cache and reports a missing artifact as unavailable. There is no fallback
+  to unqualified artifacts anywhere.
+
+What remains script-only: candidate **qualification**
+(`scripts/qualify-candidate.mjs`, double digest verification + real-binary
+smoke test) and the demonstration scripts. The in-app lifecycle consumes
+qualification outcomes; it does not replace the qualification pipeline.
 
 ### Catalog failure behavior
 
@@ -101,11 +149,19 @@ what this prototype exercises. No automatic rollback is claimed.
 - `component-update.mjs --to 3.99.0` refused with the withheld reason;
   `--to 1.2.3` (absent) refused; catalog outage falls back to the cached
   revision with an explicit note.
-- 89 server unit/integration tests pass (plus 10 offline checks in
+- 107 server unit/integration tests pass (plus 14 offline checks in
   `scripts/test-qualify-candidate.sh`), including catalog validation and
   origin-allowlist enforcement,
-  resolution/withholding, selection loading, and artifact digest
-  verification (match, mismatch, and changed-digest cache refusal).
+  resolution/withholding, selection loading, artifact digest
+  verification (match, mismatch, and changed-digest cache refusal), and the
+  full in-app update lifecycle: catalog exposure shape, qualified-only
+  planning, withheld/candidate/unknown refusals with recorded refusal
+  entries, coupled-group plan and apply refusals, single-use confirm token
+  (stale-token refusal), apply-time candidate-dequalification and
+  digest-mismatch refusals, state preservation across an applied update,
+  honest failure when the proxy is unobservable after the swap, external-mode
+  selection recording, and catalog-unavailable/offline behavior — all
+  offline via fastify inject with a fixture catalog, no network.
 
 ## Not verified here — gaps
 

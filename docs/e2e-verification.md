@@ -9,8 +9,8 @@ backup/restore including tamper refusal.
 ## Honest verification status (read first)
 
 - **Verified in the development sandbox (no inbound networking, no container
-  runtime):** the full unit/integration suite (`apps/server`: 89 tests),
-  `tsc --noEmit` (server + web), `npm run build`, the 10 offline
+  runtime):** the full unit/integration suite (`apps/server`: 107 tests),
+  `tsc --noEmit` (server + web), `npm run build`, the 14 offline
   qualify-candidate checks (`scripts/test-qualify-candidate.sh`), and static
   validation of `.github/workflows/e2e.yml`.
 - **NOT verified anywhere yet:** the e2e script execution, the Compose bundle
@@ -70,8 +70,8 @@ server compiled and the web bundle emitted (`dist/index.html` under
 bash scripts/test-qualify-candidate.sh
 ```
 
-Expected: `Test Files  8 passed (8)` / `Tests  89 passed (89)`; then
-`PASS: 10  FAIL: 0` from the qualify-candidate script.
+Expected: `Test Files  9 passed (9)` / `Tests  107 passed (107)`; then
+`PASS: 14  FAIL: 0` from the qualify-candidate script.
 
 ### 3. End-to-end vertical slice
 
