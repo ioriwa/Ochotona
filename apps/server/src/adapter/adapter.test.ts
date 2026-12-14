@@ -83,6 +83,47 @@ describe("ownership mapping and revisions", () => {
     expect(store.get("svc-a")?.projectionRevision).toBe(5);
   });
 
+  it("rejects stale revisions regardless of the stored state", () => {
+    // A newer deletion-pending record at revision 5 must not be downgraded
+    // by an outdated active write at revision 3 (status-independent guard).
+    applyOwnershipUpdate(store, {
+      localId: "svc-a",
+      providerId: "synthetic-fixture",
+      remoteId: "fx-1",
+      revision: 5,
+      state: "deletion-pending",
+    });
+    const stale = applyOwnershipUpdate(store, {
+      localId: "svc-a",
+      providerId: "synthetic-fixture",
+      remoteId: "fx-1",
+      revision: 3,
+      state: "active",
+    });
+    expect(stale.kind).toBe("stale-rejected");
+    const record = store.get("svc-a")!;
+    expect(record.projectionRevision).toBe(5);
+    expect(record.state).toBe("deletion-pending");
+    // A revoked record is protected the same way.
+    applyOwnershipUpdate(store, {
+      localId: "svc-b",
+      providerId: "synthetic-fixture",
+      remoteId: "fx-2",
+      revision: 4,
+      state: "revoked",
+    });
+    expect(
+      applyOwnershipUpdate(store, {
+        localId: "svc-b",
+        providerId: "synthetic-fixture",
+        remoteId: "fx-2",
+        revision: 2,
+        state: "active",
+      }).kind,
+    ).toBe("stale-rejected");
+    expect(store.get("svc-b")?.state).toBe("revoked");
+  });
+
   it("refuses acknowledgements with wrong identity or stale revision", () => {
     applyOwnershipUpdate(store, {
       localId: "svc-a",

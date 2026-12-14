@@ -74,7 +74,10 @@ export type OwnershipUpdate =
 /**
  * Fold an applied outcome into the ownership mapping, enforcing the
  * stale-revision rule: a revision older than the acknowledged revision never
- * overwrites a newer one. Used for both creates/updates and acknowledgements.
+ * overwrites a newer one, regardless of the stored state — a newer mapping
+ * always wins, so e.g. a deletion-pending record at revision 3 can never be
+ * downgraded by a stale active write at revision 2. Used for both
+ * creates/updates and acknowledgements.
  */
 export function applyOwnershipUpdate(
   store: OwnershipStore,
@@ -89,7 +92,7 @@ export function applyOwnershipUpdate(
 ): OwnershipUpdate {
   const existing = store.get(input.localId);
   const now = input.now ?? new Date().toISOString();
-  if (existing && input.revision < existing.projectionRevision && input.state === "active") {
+  if (existing && input.revision < existing.projectionRevision) {
     return {
       kind: "stale-rejected",
       localId: input.localId,
