@@ -101,7 +101,7 @@ what this prototype exercises. No automatic rollback is claimed.
 - `component-update.mjs --to 3.99.0` refused with the withheld reason;
   `--to 1.2.3` (absent) refused; catalog outage falls back to the cached
   revision with an explicit note.
-- 78 server unit/integration tests pass (plus 9 offline checks in
+- 88 server unit/integration tests pass (plus 9 offline checks in
   `scripts/test-qualify-candidate.sh`), including catalog validation and
   origin-allowlist enforcement,
   resolution/withholding, selection loading, and artifact digest

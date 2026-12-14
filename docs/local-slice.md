@@ -118,10 +118,13 @@ after a restore.
 
 ### Observed in the development sandbox (2026-12-14)
 
-- 78 server unit/integration tests pass (`npx vitest run` in `apps/server`),
+- 88 server unit/integration tests pass (`npx vitest run` in `apps/server`),
   plus 9 offline checks in `scripts/test-qualify-candidate.sh`:
-  renderer, spec validation incl. reachability refusal and bare-hostname
-  enforcement, delete→recreate name reuse incl. v1→v2 migration, plan
+  renderer, spec validation incl. reachability refusal, bare-hostname
+  enforcement and the ASCII-label hostname charset (NUL, zero-width and
+  non-ASCII rejection, empty labels, hyphen/underscore rules), raw-text URL
+  authority validation before URL parsing (parser-divergence guards),
+  delete→recreate name reuse incl. v1→v2 migration, plan
   semantics, single-use/expired/stale-token refusals, unobserved-apply
   failure path, backup/restore round-trip, tampered/stale/newer/foreign
   archive refusal, bind-warning behavior, API authentication and negative
