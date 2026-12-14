@@ -113,6 +113,49 @@ describe("validateCatalog", () => {
     // Non-derivable asset name: refused rather than guessed.
     expect(artifactChecksumUrl("traefik", TRAEFIK_URL("3.8.2").replace(".tar.gz", ".zip"))).toBeNull();
   });
+
+  it("rejects parser-divergent hostnames before URL parsing (zero-width)", () => {
+    // U+200B zero-width space inside an otherwise allowlisted host: the
+    // raw-text guard must reject it regardless of what a URL parser makes
+    // of it (curl would fetch a different or failing host).
+    expect(
+      isAllowedArtifactUrl("traefik", "https://github\u200b.com/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"),
+    ).toBe(false);
+    expect(
+      isAllowedArtifactUrl("traefik", "https://gi\u200bthub.com/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"),
+    ).toBe(false);
+  });
+
+  it("rejects parser-divergent hostnames before URL parsing (control chars)", () => {
+    // Tabs/newlines are removed by the WHATWG parser but change what curl
+    // sees; NUL and other control characters must never reach a parser.
+    expect(
+      isAllowedArtifactUrl("traefik", "https://git\thub.com/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"),
+    ).toBe(false);
+    expect(
+      isAllowedArtifactUrl("traefik", "https://git\nhub.com/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"),
+    ).toBe(false);
+    expect(
+      isAllowedArtifactUrl("traefik", "https://github.com\u0000/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"),
+    ).toBe(false);
+  });
+
+  it("rejects userinfo and non-ASCII hosts in artifact URLs", () => {
+    expect(
+      isAllowedArtifactUrl("traefik", "https://github.com@attacker.example/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"),
+    ).toBe(false);
+    expect(
+      isAllowedArtifactUrl("traefik", "https://g\u00e2ithub.com/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"),
+    ).toBe(false);
+    expect(
+      isAllowedArtifactUrl("traefik", "https://github.com_/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"),
+    ).toBe(false);
+  });
+
+  it("still accepts plain allowlisted artifact URLs", () => {
+    expect(isAllowedArtifactUrl("traefik", TRAEFIK_URL("3.8.2"))).toBe(true);
+    expect(isAllowedArtifactUrl("traefik", "https://github.com:443/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz")).toBe(true);
+  });
 });
 
 describe("resolveCandidate", () => {

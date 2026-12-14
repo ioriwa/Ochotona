@@ -69,9 +69,28 @@ export const COMPONENT_URL_ALLOWLIST: Record<
   ],
 };
 
+/**
+ * Strict ASCII hostname charset for raw URL text: dot-separated labels of
+ * letters, digits and interior hyphens. Applied to the raw authority text
+ * BEFORE any URL parser sees it, because WHATWG URL parsing and curl
+ * diverge on edge-case host text (tab/newline removal, control characters,
+ * percent-encoding, IDNA mapping). A host that only passes because the
+ * parser silently normalized it is not a host curl would fetch.
+ */
+const RAW_HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/i;
+
 export function isAllowedArtifactUrl(component: string, url: string): boolean {
   const rules = COMPONENT_URL_ALLOWLIST[component];
   if (!rules) return false;
+  // Pre-parser divergence guard on the raw text (see RAW_HOSTNAME_RE).
+  const authorityMatch = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(url);
+  if (!authorityMatch) return false;
+  const authority = authorityMatch[1];
+  // Userinfo is never legitimate for artifact downloads and is a classic
+  // parser-divergence vector; reject before any parser sees it.
+  if (authority.includes("@")) return false;
+  const rawHostname = authority.replace(/:\d*$/, "");
+  if (!RAW_HOSTNAME_RE.test(rawHostname)) return false;
   let parsed: URL;
   try {
     parsed = new URL(url);
