@@ -104,6 +104,9 @@ export interface ComponentRecord {
 
 export interface ProxyHealth {
   reachable: boolean;
+  /** Version reported by the proxy itself via /api/overview, or null when
+   *  it could not be read. Never a desired/target value. */
+  version: string | null;
   detail: string;
   checkedAt: string;
 }

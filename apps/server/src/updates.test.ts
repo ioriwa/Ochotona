@@ -74,12 +74,16 @@ interface Ctx {
     getMode: () => "process" | "external";
     stop: () => void;
     start: (artifact: { version: string; url: string; sha256: string; platform: string }) => Promise<unknown>;
-    health: () => Promise<{ reachable: boolean; detail: string; checkedAt: string }>;
+    health: () => Promise<{ reachable: boolean; version: string | null; detail: string; checkedAt: string }>;
     observeRouters: () => Promise<{ name: string; enabled: boolean }[]>;
     getComponent: () => null;
     stopCalls: number;
     startCalls: { version: string; sha256: string }[];
     reachable: boolean;
+    /** Version the fixture proxy reports via its API; null = unobservable. */
+    observedProxyVersion: string | null;
+    /** When set, manager.start() throws this error (R5-3 fixture). */
+    startError: Error | null;
   };
 }
 
@@ -110,14 +114,20 @@ async function makeCtx(mode: "process" | "external" = "process"): Promise<Ctx> {
     stopCalls: 0,
     startCalls: [] as { version: string; sha256: string }[],
     reachable: true,
+    observedProxyVersion: null as string | null,
+    startError: null as Error | null,
     stop() { this.stopCalls++; },
     async start(artifact: { version: string; sha256: string }) {
+      if (this.startError) throw this.startError;
       this.startCalls.push({ version: artifact.version, sha256: artifact.sha256 });
     },
     async health() {
       return {
         reachable: this.reachable,
-        detail: this.reachable ? "api reachable, version fixture" : "unreachable (fixture)",
+        version: this.reachable ? this.observedProxyVersion : null,
+        detail: this.reachable
+          ? `api reachable, version ${this.observedProxyVersion ?? "unknown"}`
+          : "unreachable (fixture)",
         checkedAt: new Date().toISOString(),
       };
     },
@@ -263,6 +273,8 @@ describe("component-update lifecycle (offline, fixture catalog)", () => {
   it("applies a confirmed plan, preserves service state, records history (L3)", async () => {
     installBaseline(ctx);
     plantCachedArtifact(ctx, "3.8.2", DIGEST_B);
+    // The fixture proxy reports the target version only once observed.
+    ctx.manager.observedProxyVersion = "3.8.2";
     const cookie = await login(ctx.app);
     // A service with applied desired state must survive the update untouched.
     const created = await ctx.app.inject({
@@ -313,6 +325,7 @@ describe("component-update lifecycle (offline, fixture catalog)", () => {
   it("refuses a stale (already used) confirm token", async () => {
     installBaseline(ctx);
     plantCachedArtifact(ctx, "3.8.2", DIGEST_B);
+    ctx.manager.observedProxyVersion = "3.8.2";
     const cookie = await login(ctx.app);
     const plan = await ctx.app.inject({
       method: "POST", url: "/api/updates/plan", headers: { cookie },
@@ -436,6 +449,8 @@ describe("component-update lifecycle (offline, fixture catalog)", () => {
     const extCtx = await makeCtx("external");
     installBaseline(extCtx);
     plantCachedArtifact(extCtx, "3.8.2", DIGEST_B);
+    // Observed evidence: the external proxy reports the target version.
+    extCtx.manager.observedProxyVersion = "3.8.2";
     const cookie = await login(extCtx.app);
     const plan = await extCtx.app.inject({
       method: "POST", url: "/api/updates/plan", headers: { cookie },
@@ -490,5 +505,157 @@ describe("component-update lifecycle (offline, fixture catalog)", () => {
     expect(plan.json().error).toMatch(/catalog unavailable/);
     const exposure = await ctx.app.inject({ method: "GET", url: "/api/catalog", headers: { cookie } });
     expect(exposure.json().catalog.available).toBe(false);
+  });
+
+  // --- review-5 corrections -------------------------------------------------
+
+  it("R5-1a: does not claim applied when the proxy still reports the old version", async () => {
+    // Reviewer repro: external mode, proxy reports 3.8.1 -> must NOT return
+    // applied with the target version assigned.
+    const extCtx = await makeCtx("external");
+    installBaseline(extCtx);
+    plantCachedArtifact(extCtx, "3.8.2", DIGEST_B);
+    extCtx.manager.observedProxyVersion = "3.8.1";
+    const plan = await createUpdatePlan(extCtx.db, extCtx.cfg, { component: "traefik", version: "3.8.2" });
+    // Short observation window: the fixture proxy never converges to target.
+    const result = await applyUpdatePlan(
+      extCtx.db, extCtx.cfg, extCtx.manager as unknown as TraefikManager, plan.confirmToken, 50,
+    );
+    expect(result.status).not.toBe("applied");
+    expect(result.status).toBe("selected");
+    // The observed value is the proxy's own report, not the target.
+    expect(result.observed?.componentVersion).toBe("3.8.1");
+    expect(result.error).toMatch(/still reports version 3\.8\.1/);
+    const history = updateHistory(extCtx.db);
+    expect(history[0].status).toBe("selected");
+  });
+
+  it("R5-1b: reports applied only when the proxy itself reports the target version", async () => {
+    const extCtx = await makeCtx("external");
+    installBaseline(extCtx);
+    plantCachedArtifact(extCtx, "3.8.2", DIGEST_B);
+    extCtx.manager.observedProxyVersion = "3.8.2";
+    const cookie = await login(extCtx.app);
+    const plan = await extCtx.app.inject({
+      method: "POST", url: "/api/updates/plan", headers: { cookie },
+      payload: { component: "traefik", version: "3.8.2" },
+    }).then((r) => r.json());
+    const res = await extCtx.app.inject({
+      method: "POST", url: "/api/updates/apply", headers: { cookie },
+      payload: { confirmToken: plan.confirmToken },
+    });
+    expect(res.statusCode).toBe(200);
+    const result = res.json().result;
+    expect(result.status).toBe("applied");
+    expect(result.observed.componentVersion).toBe("3.8.2");
+  });
+
+  it("R5-1c: reports an honest non-applied status when the version is unobservable", async () => {
+    // Reachable API, but the version field is unreadable: not applied, and
+    // no version is invented.
+    installBaseline(ctx);
+    plantCachedArtifact(ctx, "3.8.2", DIGEST_B);
+    ctx.manager.observedProxyVersion = null;
+    const plan = await createUpdatePlan(ctx.db, ctx.cfg, { component: "traefik", version: "3.8.2" });
+    const result = await applyUpdatePlan(
+      ctx.db, ctx.cfg, ctx.manager as unknown as TraefikManager, plan.confirmToken, 50,
+    );
+    expect(result.status).toBe("failed");
+    expect(result.observed?.componentVersion).toBeNull();
+    expect(result.observed?.healthReachable).toBe(true);
+    expect(result.error).toMatch(/unobservable/);
+    const component = ctx.db.prepare("SELECT state FROM components WHERE name = 'traefik'").get() as { state: string };
+    expect(component.state).toBe("error");
+  });
+
+  it("R5-2: a wrong-kind token is refused without being consumed", async () => {
+    installBaseline(ctx);
+    plantCachedArtifact(ctx, "3.8.2", DIGEST_B);
+    ctx.manager.observedProxyVersion = "3.8.2";
+    const cookie = await login(ctx.app);
+    // A legitimate service-apply token, sent to the updates endpoint.
+    const svcPlan = await ctx.app.inject({ method: "GET", url: "/api/plan", headers: { cookie } }).then((r) => r.json());
+    const probe = await ctx.app.inject({
+      method: "POST", url: "/api/updates/apply", headers: { cookie },
+      payload: { confirmToken: svcPlan.confirmToken },
+    });
+    expect(probe.statusCode).toBe(400);
+    expect(probe.json().error).toMatch(/not a component-update plan/);
+    // The service token was not burned: the legitimate service apply works.
+    const svcApply = await ctx.app.inject({
+      method: "POST", url: "/api/apply", headers: { cookie },
+      payload: { confirmToken: svcPlan.confirmToken },
+    });
+    expect(svcApply.statusCode).toBe(200);
+    // Symmetric guard: a component-update token sent to /api/apply is
+    // refused without consumption, and the update apply still works.
+    const updPlan = await ctx.app.inject({
+      method: "POST", url: "/api/updates/plan", headers: { cookie },
+      payload: { component: "traefik", version: "3.8.2" },
+    }).then((r) => r.json());
+    const wrongEndpoint = await ctx.app.inject({
+      method: "POST", url: "/api/apply", headers: { cookie },
+      payload: { confirmToken: updPlan.confirmToken },
+    });
+    expect(wrongEndpoint.statusCode).toBe(400);
+    expect(wrongEndpoint.json().error).toMatch(/component-update plan/);
+    const updApply = await ctx.app.inject({
+      method: "POST", url: "/api/updates/apply", headers: { cookie },
+      payload: { confirmToken: updPlan.confirmToken },
+    });
+    expect(updApply.statusCode).toBe(200);
+    expect(updApply.json().result.status).toBe("applied");
+  });
+
+  it("R5-3: a throwing manager.start leaves an honest failed record, token spent", async () => {
+    installBaseline(ctx);
+    plantCachedArtifact(ctx, "3.8.2", DIGEST_B);
+    ctx.manager.startError = new Error("spawn fixture failure");
+    const plan = await createUpdatePlan(ctx.db, ctx.cfg, { component: "traefik", version: "3.8.2" });
+    const result = await applyUpdatePlan(
+      ctx.db, ctx.cfg, ctx.manager as unknown as TraefikManager, plan.confirmToken, 50,
+    );
+    expect(result.status).toBe("failed");
+    expect(result.error).toMatch(/spawn fixture failure/);
+    // No operations row is left stuck in 'planned'.
+    const op = ctx.db.prepare("SELECT status, error, finished_at FROM operations WHERE id = ?").get(result.operationId) as { status: string; error: string; finished_at: string | null };
+    expect(op.status).toBe("failed");
+    expect(op.error).toMatch(/component swap failed/);
+    expect(op.finished_at).not.toBeNull();
+    // Documented token semantics: spent on failure — a retry needs a fresh plan.
+    const used = ctx.db.prepare("SELECT used FROM confirm_tokens WHERE token = ?").get(plan.confirmToken) as { used: number };
+    expect(used.used).toBe(1);
+    // The component record is flagged, not claimed running.
+    const component = ctx.db.prepare("SELECT state FROM components WHERE name = 'traefik'").get() as { state: string };
+    expect(component.state).toBe("error");
+  });
+
+  it("R5-5: bounds component/version/platform in plan bodies with clear errors", async () => {
+    const cookie = await login(ctx.app);
+    const long = "a".repeat(129);
+    const cases: [Record<string, unknown>, RegExp][] = [
+      [{ component: long, version: "3.8.2" }, /128-character/],
+      [{ component: "traefik", version: long }, /128-character/],
+      [{ component: "traefik", version: "3.8.2\u0000" }, /printable ASCII/],
+      [{ component: "traefik", version: "3.8.2\u200b" }, /printable ASCII/],
+      [{ component: "traefik", version: "3.8.2", platform: long }, /128-character/],
+    ];
+    for (const [payload, pattern] of cases) {
+      const res = await ctx.app.inject({
+        method: "POST", url: "/api/updates/plan", headers: { cookie }, payload,
+      });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error).toMatch(pattern);
+    }
+    // Exactly 128 printable-ASCII characters is accepted at the bound.
+    const ok = await ctx.app.inject({
+      method: "POST", url: "/api/updates/plan", headers: { cookie },
+      payload: { component: "x".repeat(128), version: "3.8.2" },
+    });
+    expect(ok.statusCode).toBe(409); // refused as unknown component, not as invalid input
+    expect(ok.json().error).toMatch(/not in catalog|no managed|refused/i);
+    // Overlong input created no token and no side effects.
+    const tokens = ctx.db.prepare("SELECT COUNT(*) AS n FROM confirm_tokens").get() as { n: number };
+    expect(tokens.n).toBe(0);
   });
 });

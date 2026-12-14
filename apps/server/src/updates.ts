@@ -31,6 +31,29 @@ import type { TraefikManager } from "./traefik.js";
 
 const TOKEN_TTL_MS = 10 * 60 * 1000;
 
+/** Bounds for identifiers taken from request bodies (review-5 R5-5): the
+ *  values are matched against catalog keys and echoed into records, so they
+ *  stay short, printable ASCII and free of control/zero-width characters. */
+const MAX_ID_LENGTH = 128;
+const PRINTABLE_ASCII_RE = /^[\x21-\x7e]+$/;
+
+function checkIdBound(label: string, value: unknown): string {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new UpdateRefusal(`${label} is required`);
+  }
+  if (value.length > MAX_ID_LENGTH) {
+    throw new UpdateRefusal(
+      `${label} exceeds the ${MAX_ID_LENGTH}-character limit (got ${value.length})`,
+    );
+  }
+  if (!PRINTABLE_ASCII_RE.test(value)) {
+    throw new UpdateRefusal(
+      `${label} must consist of printable ASCII characters only (control, zero-width and non-ASCII characters are not allowed)`,
+    );
+  }
+  return value;
+}
+
 export class UpdateRefusal extends Error {
   readonly reasons: string[];
   constructor(message: string, reasons: string[] = [message]) {
@@ -182,9 +205,10 @@ export function createUpdatePlan(
   cfg: OchotonaConfig,
   req: { component?: unknown; version?: unknown; platform?: unknown },
 ): UpdatePlan {
-  const component = typeof req.component === "string" ? req.component : "";
-  const version = typeof req.version === "string" ? req.version : "";
-  const platform = typeof req.platform === "string" ? req.platform : "linux_amd64";
+  const component = checkIdBound("component", req.component);
+  const version = checkIdBound("version", req.version);
+  const platform =
+    req.platform === undefined ? "linux_amd64" : checkIdBound("platform", req.platform);
   if (!component || !version) {
     throw new UpdateRefusal("component and version are required");
   }
@@ -278,11 +302,21 @@ export function createUpdatePlan(
 // ---------------------------------------------------------------------------
 
 export interface UpdateApplyResult {
-  status: "applied" | "failed" | "refused";
+  /**
+   * - "applied": the proxy itself was observed reporting the target version.
+   * - "selected": external mode — the digest-pinned selection is recorded,
+   *   but there is no observed evidence the external proxy runs the target
+   *   (unreachable or reporting another version). Selection is not an update.
+   * - "failed": the swap was attempted (process mode) or evidence is missing,
+   *   and the observed version does not match the target or is unobservable.
+   * - "refused": a fail-closed re-check stopped the apply before any move.
+   */
+  status: "applied" | "selected" | "failed" | "refused";
   component: string;
   fromVersion: string | null;
   toVersion: string;
   artifactDigest: string;
+  /** Observed exactly as reported by the proxy — never the target by assignment. */
   observed: { componentVersion: string | null; healthReachable: boolean; detail: string } | null;
   error: string | null;
   operationId: string;
@@ -355,13 +389,19 @@ export async function applyUpdatePlan(
     db.prepare("DELETE FROM confirm_tokens WHERE token = ?").run(token);
     throw new UpdateRefusal("Confirmation token expired; create a fresh plan");
   }
-  // A valid token is consumed by any apply attempt; a refused apply does not
-  // hand the token back for a retry (fail-closed, single-use).
-  db.prepare("UPDATE confirm_tokens SET used = 1 WHERE token = ?").run(token);
+  // Kind check BEFORE consumption (review-5 R5-2): a token issued for the
+  // other flow (e.g. a service-apply token) must not be burned by a wrong
+  // endpoint — the legitimate flow must still be able to use it.
   const plan = JSON.parse(row.payload_json) as UpdatePlanPayload;
   if (plan.kind !== "component-update") {
-    throw new UpdateRefusal("Token is not an update plan");
+    throw new UpdateRefusal(
+      "Token is not a component-update plan; it was not consumed here",
+    );
   }
+  // A valid, kind-matching token is consumed by this apply attempt; a
+  // refused apply does not hand the token back for a retry (fail-closed,
+  // single-use).
+  db.prepare("UPDATE confirm_tokens SET used = 1 WHERE token = ?").run(token);
 
   const opId = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -382,6 +422,33 @@ export async function applyUpdatePlan(
       artifactDigest: plan.artifactDigest,
       observed: null,
       error: reasons.join("; "),
+      operationId: opId,
+    };
+  };
+
+  /** Finalize the operation row with an honest, observation-based status. */
+  const finish = (
+    status: UpdateApplyResult["status"],
+    observed: UpdateApplyResult["observed"],
+    error: string | null,
+  ): UpdateApplyResult => {
+    db.prepare(
+      "UPDATE operations SET status = ?, observed_json = ?, error = ?, finished_at = ? WHERE id = ?",
+    ).run(
+      status,
+      observed ? JSON.stringify(observed) : null,
+      error,
+      new Date().toISOString(),
+      opId,
+    );
+    return {
+      status,
+      component: plan.component,
+      fromVersion: previousVersion,
+      toVersion: plan.toVersion,
+      artifactDigest: artifactDigestForRecord,
+      observed,
+      error,
       operationId: opId,
     };
   };
@@ -450,6 +517,9 @@ export async function applyUpdatePlan(
   const previous = db
     .prepare("SELECT version FROM components WHERE name = ?")
     .get(plan.component) as { version: string } | undefined;
+  const previousVersion = previous?.version ?? plan.fromVersion;
+  const artifactDigestForRecord = artifact.digest;
+  const mode = manager.getMode();
 
   const artifactRef = {
     version: plan.toVersion,
@@ -458,17 +528,29 @@ export async function applyUpdatePlan(
     platform: plan.platform,
   };
 
-  if (manager.getMode() === "process") {
-    // Swap the managed process: stop the old child, start the new binary
-    // with the same rendered configuration (manager.start also records the
-    // component row; the upsert below is the authoritative, mode-independent
-    // record of the move).
-    manager.stop();
-    await manager.start(artifactRef);
-  } else {
-    // External/digest-pinned container mode: the separately managed proxy
-    // picks up the new reference on its next start; record the selection.
-    recordSelection(cfg, plan.component, plan.toVersion, plan.platform, artifact.digest, loaded.catalog.revision);
+  // Process mode: swapping the managed process can throw (missing binary,
+  // spawn failure, ...). Any throw must leave an honest 'failed' operations
+  // record instead of a row stuck in 'planned' (review-5 R5-3). Token
+  // semantics on failure: the confirm token stays SPENT — a failed apply is
+  // not silently retryable; a fresh plan is required (consistent with the
+  // fail-closed refusal behavior above).
+  try {
+    if (mode === "process") {
+      // Swap the managed process: stop the old child, start the new binary
+      // with the same rendered configuration (manager.start also records the
+      // component row; the upsert below is the authoritative, mode-independent
+      // record of the move).
+      manager.stop();
+      await manager.start(artifactRef);
+    } else {
+      // External/digest-pinned container mode: the separately managed proxy
+      // picks up the new reference on its next start; record the selection.
+      recordSelection(cfg, plan.component, plan.toVersion, plan.platform, artifact.digest, loaded.catalog.revision);
+    }
+  } catch (err) {
+    const reason = `component swap failed: ${(err as Error).message}`;
+    db.prepare("UPDATE components SET state = 'error' WHERE name = ?").run(plan.component);
+    return finish("failed", null, reason);
   }
 
   // Record the installed version/digest (update-history is the operations
@@ -481,14 +563,15 @@ export async function applyUpdatePlan(
        installed_at = excluded.installed_at, state_path = excluded.state_path`,
   ).run(
     plan.component, plan.toVersion, artifact.digest,
-    manager.getMode() === "process" ? "running" : "installed",
+    mode === "process" ? "running" : "installed",
     new Date().toISOString(), cfg.proxyConfigDir,
   );
 
-  // Observe: query the proxy's own API for evidence that the component is
-  // up and serving. "applied" is recorded only with observed evidence;
-  // otherwise the operation is failed with an honest reason and the
-  // component record is flagged instead of claimed running.
+  // Observe: query the proxy's own API for evidence of the running version.
+  // The observed version comes from the proxy itself (/api/overview) and is
+  // NEVER assigned from the plan (review-5 R5-1). "applied" is recorded only
+  // when the proxy actually reports the target version; any other outcome is
+  // reported honestly with the observed value.
   let observedVersion: string | null = null;
   let healthReachable = false;
   let detail = "";
@@ -496,51 +579,43 @@ export async function applyUpdatePlan(
   while (Date.now() < deadline) {
     const health = await manager.health();
     healthReachable = health.reachable;
-    if (healthReachable) {
-      observedVersion = plan.toVersion;
-      detail = health.detail;
-      break;
-    }
+    observedVersion = health.version ?? null;
+    detail = health.detail;
+    if (observedVersion === plan.toVersion) break;
     await new Promise((r) => setTimeout(r, 400));
   }
+  const observed = {
+    componentVersion: observedVersion,
+    healthReachable,
+    detail: detail || "proxy not observed within the observation window",
+  };
 
-  if (!healthReachable) {
-    const error = `Component reference updated and recorded, but the proxy API is unreachable: no observed evidence of the running version. Installation state is persisted and will be re-checked; nothing is reported as applied without observation.`;
-    db.prepare(
-      "UPDATE components SET state = 'error' WHERE name = ?",
-    ).run(plan.component);
-    db.prepare(
-      "UPDATE operations SET status = 'failed', observed_json = ?, error = ?, finished_at = ? WHERE id = ?",
-    ).run(JSON.stringify({ observed: false, healthReachable: false }), error, new Date().toISOString(), opId);
-    return {
-      status: "failed",
-      component: plan.component,
-      fromVersion: previous?.version ?? plan.fromVersion,
-      toVersion: plan.toVersion,
-      artifactDigest: artifact.digest,
-      observed: { componentVersion: null, healthReachable: false, detail: error },
-      error,
-      operationId: opId,
-    };
+  if (observedVersion === plan.toVersion) {
+    // Observed evidence: the proxy itself reports the target version.
+    return finish("applied", observed, null);
   }
 
-  db.prepare(
-    "UPDATE operations SET status = 'applied', observed_json = ?, finished_at = ? WHERE id = ?",
-  ).run(
-    JSON.stringify({ observed: true, componentVersion: observedVersion, healthReachable: true, detail }),
-    new Date().toISOString(),
-    opId,
-  );
-  return {
-    status: "applied",
-    component: plan.component,
-    fromVersion: previous?.version ?? plan.fromVersion,
-    toVersion: plan.toVersion,
-    artifactDigest: artifact.digest,
-    observed: { componentVersion: observedVersion, healthReachable: true, detail },
-    error: null,
-    operationId: opId,
-  };
+  if (mode === "external") {
+    // Nothing was moved locally; the selection is recorded. Without observed
+    // evidence that the external proxy runs the target, the status must not
+    // imply an update beyond selection.
+    const error = healthReachable
+      ? `Selection recorded; the external proxy still reports version ${observedVersion ?? "unknown"} (target ${plan.toVersion}). Not applied: selection is not evidence of an update.`
+      : "Selection recorded; the external proxy could not be observed (unreachable or version unreadable). Not applied: selection is not evidence of an update.";
+    return finish("selected", observed, error);
+  }
+
+  // Process mode: the swap was attempted but the observed version does not
+  // match the target (or is unobservable). Flag the component instead of
+  // claiming a running target version.
+  db.prepare("UPDATE components SET state = 'error' WHERE name = ?").run(plan.component);
+  const error =
+    observedVersion !== null
+      ? `Component reference updated, but the proxy reports version ${observedVersion} instead of the target ${plan.toVersion}; not applied without observed evidence.`
+      : healthReachable
+        ? `Component reference updated, but the running version is unobservable through the proxy API; not applied without observed evidence.`
+        : `Component reference updated, but the proxy API is unreachable and the running version is unobservable; not applied without observed evidence. Installation state is persisted and will be re-checked.`;
+  return finish("failed", observed, error);
 }
 
 function recordSelection(

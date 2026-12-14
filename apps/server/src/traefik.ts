@@ -197,24 +197,37 @@ export class TraefikManager {
     }
   }
 
-  async health(): Promise<{ reachable: boolean; detail: string; checkedAt: string }> {
+  async health(): Promise<{
+    reachable: boolean;
+    /** Version reported by the proxy itself via /api/overview, or null
+     *  when it could not be read. Never a desired/target value. */
+    version: string | null;
+    detail: string;
+    checkedAt: string;
+  }> {
     const checkedAt = new Date().toISOString();
     try {
       const res = await fetch(`${traefikApiBase(this.cfg)}/api/overview`, {
         signal: AbortSignal.timeout(2000),
       });
       if (!res.ok) {
-        return { reachable: false, detail: `HTTP ${res.status}`, checkedAt };
+        return { reachable: false, version: null, detail: `HTTP ${res.status}`, checkedAt };
       }
-      const overview = (await res.json()) as { version?: string };
+      const overview = (await res.json()) as { version?: unknown };
+      const version =
+        typeof overview.version === "string" && overview.version.length > 0
+          ? overview.version
+          : null;
       return {
         reachable: true,
-        detail: `api reachable, version ${overview.version ?? "unknown"}`,
+        version,
+        detail: `api reachable, version ${version ?? "unknown"}`,
         checkedAt,
       };
     } catch (err) {
       return {
         reachable: false,
+        version: null,
         detail: err instanceof Error ? err.message : "unreachable",
         checkedAt,
       };

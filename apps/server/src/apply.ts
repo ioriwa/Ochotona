@@ -137,6 +137,14 @@ export async function applyPlan(
     throw new ValidationError(verdict.reason);
   }
   const plan = verdict.plan;
+  // Token-kind guard (review-5 R5-2): a component-update token is not a
+  // service-apply token. Refuse without consuming it, so the legitimate
+  // flow can still use its own token.
+  if ((plan as { kind?: string }).kind === "component-update") {
+    throw new ValidationError(
+      "Token is a component-update plan, not a service-apply plan; use /api/updates/apply (token was not consumed)",
+    );
+  }
   if (plan.desiredRevision !== currentRevision(db)) {
     throw new ValidationError(
       "Desired state changed after the plan was created; create a fresh plan",
