@@ -95,6 +95,26 @@ echo "$OUT" | grep -qi "allowlisted upstream origin" && log_ok "foreign host rej
 echo "$OUT" | grep -q "TypeError" && bad "foreign-host catalog crashed" || log_ok "foreign-host catalog handled without crash"
 [ ! -e "catalog/qualification/traefik-3.8.2-test.json" ] && [ ! -e "$TMP/qualify-record-3.8.2.json" ] && log_ok "no record written for rejected foreign catalog" || bad "record written for foreign catalog"
 
+# ------------------------------------------------- qualified record hygiene
+# Review-3 finding R3-3: a qualified qualification record must not carry a
+# withheldReason field (the code only reads it for withheld outcomes; a
+# stale field on a qualified record is misleading).
+if QH_OUT="$(node -e '
+const fs = require("fs");
+const dir = "catalog/qualification";
+const bad = [];
+for (const f of fs.readdirSync(dir)) {
+  if (!f.endsWith(".json")) continue;
+  const r = JSON.parse(fs.readFileSync(dir + "/" + f, "utf8"));
+  if (r.passed === true && Object.prototype.hasOwnProperty.call(r, "withheldReason")) bad.push(f);
+}
+if (bad.length) { console.error(bad.join(", ")); process.exit(1); }
+' 2>&1)"; then
+  log_ok "qualified qualification records carry no withheldReason"
+else
+  bad "qualified record carries withheldReason: $QH_OUT"
+fi
+
 printf '\nPASS: %d  FAIL: %d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
 echo "qualify-candidate regression tests complete."

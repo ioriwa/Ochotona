@@ -16,7 +16,6 @@
         "constraints": {
           "minAppVersion": "0.1.0"
         },
-        "withheldReason": "configuration smoke test failed",
         "qualification": "catalog/qualification/traefik-3.8.1.json"
       },
       "3.8.2": {

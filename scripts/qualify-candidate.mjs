@@ -213,6 +213,9 @@ record.finishedAt = new Date().toISOString();
 finish();
 
 function finish() {
+  // Qualified records must not carry a withheldReason field at all; the
+  // field is only meaningful for withheld outcomes (review-3 finding R3-3).
+  if (record.passed) delete record.withheldReason;
   // Update catalog metadata: qualified or withheld. Read the catalog first:
   // an unknown version has no entry to update, and a qualification record
   // must never be written (or a crash thrown) for a version the catalog
