@@ -409,6 +409,12 @@ export function App() {
                     {u.error ? <div className={u.status === "applied" ? "muted small" : "error small"}>{u.error}</div> : null}
                   </li>
                 ))}
+                {updates.length > 8 && (
+                  <li className="muted small">
+                    Showing the 8 most recent of {updates.length} recorded entries; the server
+                    retains up to 50.
+                  </li>
+                )}
               </ul>
             </>
           )}
