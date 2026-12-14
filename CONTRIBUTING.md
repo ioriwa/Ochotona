@@ -3,7 +3,11 @@
 Ochotona is in the planning and early development stage. The architecture,
 application stack, integrations, and license are not yet finalized. Discuss
 substantial design choices or major dependencies with Phil before
-implementation. Agents must also follow [AGENTS.md](AGENTS.md).
+implementation. The integrated installation and standalone local experience
+are product requirements; consult [docs/product.md](docs/product.md) and
+[PLAN.md](PLAN.md). Technical proposals must explain how component installation,
+updates, backup, and recovery remain one product workflow. Agents must also follow
+[AGENTS.md](AGENTS.md).
 
 ## Branches and commits
 
