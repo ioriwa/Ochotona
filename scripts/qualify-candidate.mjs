@@ -86,7 +86,7 @@ if (!check("catalog revision valid", () => {
   finish();
 }
 
-const entry = loaded.catalog.components[component]?.[version];
+const entry = loaded.catalog?.components?.[component]?.[version];
 if (!check("candidate present in catalog", () => {
   if (!entry) fail(`no entry for ${component}/${version}`);
 })) {
@@ -213,15 +213,42 @@ record.finishedAt = new Date().toISOString();
 finish();
 
 function finish() {
+  // Update catalog metadata: qualified or withheld. Read the catalog first:
+  // an unknown version has no entry to update, and a qualification record
+  // must never be written (or a crash thrown) for a version the catalog
+  // does not contain.
+  if (!loaded.catalog) {
+    // The catalog did not validate and no usable cache exists: there is no
+    // trustworthy metadata to update, so nothing is written and nothing is
+    // guessed.
+    console.error(
+      `RESULT: ${component} ${version} WITHHELD (${record.withheldReason ?? "catalog invalid"}; no qualification record written for an unvalidated catalog)`,
+    );
+    process.exit(1);
+  }
+  let catalog;
+  try {
+    catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
+  } catch (err) {
+    console.error(
+      `RESULT: ${component} ${version} WITHHELD (catalog unreadable: ${err.message}; no qualification record written)`,
+    );
+    process.exit(1);
+  }
+  const target = catalog.components?.[component]?.[version];
+  if (!target) {
+    console.error(
+      `RESULT: ${component} ${version} WITHHELD (${record.withheldReason ?? "candidate missing from catalog"}; no qualification record written for a version absent from the catalog)`,
+    );
+    process.exit(1);
+  }
+
   const dir = path.join(ROOT, "catalog", "qualification");
   fs.mkdirSync(dir, { recursive: true });
   const recordPath = path.join(dir, `${component}-${version}.json`);
   fs.writeFileSync(recordPath, JSON.stringify(record, null, 2) + "\n");
   console.log(`\nqualification record: ${path.relative(ROOT, recordPath)}`);
 
-  // Update catalog metadata: qualified or withheld.
-  const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
-  const target = catalog.components[component][version];
   if (record.passed) {
     target.status = "qualified";
     target.qualification = path.relative(ROOT, recordPath);

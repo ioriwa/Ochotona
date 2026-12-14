@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+#
+# Regression tests for scripts/qualify-candidate.mjs failure handling:
+#   - unknown version: no crash (TypeError), no junk qualification record,
+#     catalog left untouched
+#   - catalog with a foreign artifact host: rejected via the origin
+#     allowlist, still handled without writing records
+#
+# Runs offline: a stub `curl` that always fails is put first on PATH, so no
+# test can reach the network. All scratch state lives in a temp directory;
+# nothing in the repository working tree is modified.
+set -uo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+
+PASS=0
+FAIL=0
+ok()  { PASS=$((PASS+1)); printf 'PASS: %s\n' "$*"; }
+bad() { FAIL=$((FAIL+1)); printf 'FAIL: %s\n' "$*"; }
+
+TMP="$(mktemp -d)"
+STUBBIN="$(mktemp -d)"
+trap 'rm -rf "$TMP" "$STUBBIN"' EXIT
+
+cat > "$STUBBIN/curl" <<'STUB'
+#!/bin/sh
+echo "stub curl: network disabled in this test" >&2
+exit 22
+STUB
+chmod +x "$STUBBIN/curl"
+
+ZERO_SHA="0000000000000000000000000000000000000000000000000000000000000000"
+
+write_catalog() { # write_catalog <file> <artifact-url>
+  cat > "$1" <<JSON
+{
+  "catalogVersion": 1,
+  "revision": "test.1",
+  "components": {
+    "traefik": {
+      "3.8.2": {
+        "status": "withheld",
+        "withheldReason": "synthetic test entry",
+        "platforms": {
+          "linux_amd64": { "url": "$2", "sha256": "$ZERO_SHA" }
+        }
+      }
+    }
+  }
+}
+JSON
+}
+
+run_qualify() { # run_qualify <catalog-file> <version> — captures output+rc
+  OUT="$(PATH="$STUBBIN:$PATH" node scripts/qualify-candidate.mjs \
+    --component traefik --version "$2" --catalog "$1" \
+    --cache-dir "$TMP/cache" --workdir "$TMP/work" 2>&1)"
+  RC=$?
+}
+
+command -v node >/dev/null || { echo "node required" >&2; exit 1; }
+
+# ------------------------------------------------------------- unknown version
+log_ok() { ok "$*"; }
+CATALOG="$TMP/catalog-ok.json"
+write_catalog "$CATALOG" "https://github.com/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"
+cp "$CATALOG" "$TMP/catalog-ok.orig.json"
+
+run_qualify "$CATALOG" "9.9.9"
+[ "$RC" -ne 0 ] && log_ok "unknown version exits non-zero (rc=$RC)" || bad "unknown version exited 0"
+echo "$OUT" | grep -q "TypeError" && bad "unknown version crashed with TypeError" || log_ok "unknown version does not crash"
+echo "$OUT" | grep -q "no qualification record written" && log_ok "unknown version reports no record written" || bad "missing 'no record written' notice: $OUT"
+[ ! -e "catalog/qualification/traefik-9.9.9.json" ] && log_ok "no junk qualification record for unknown version" || bad "junk record written for unknown version"
+cmp -s "$CATALOG" "$TMP/catalog-ok.orig.json" && log_ok "catalog left untouched for unknown version" || bad "catalog was modified for unknown version"
+
+# ------------------------------------------------------- foreign host catalog
+ATTACKER="https://attacker.example/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"
+CATALOG2="$TMP/catalog-foreign.json"
+write_catalog "$CATALOG2" "$ATTACKER"
+rm -f "$TMP/catalog-foreign.cache.json"
+
+run_qualify "$CATALOG2" "3.8.2"
+[ "$RC" -ne 0 ] && log_ok "foreign-host catalog exits non-zero (rc=$RC)" || bad "foreign-host catalog accepted"
+echo "$OUT" | grep -qi "allowlisted upstream origin" && log_ok "foreign host rejected via allowlist message" || bad "missing allowlist rejection message: $OUT"
+echo "$OUT" | grep -q "TypeError" && bad "foreign-host catalog crashed" || log_ok "foreign-host catalog handled without crash"
+[ ! -e "catalog/qualification/traefik-3.8.2-test.json" ] && [ ! -e "$TMP/qualify-record-3.8.2.json" ] && log_ok "no record written for rejected foreign catalog" || bad "record written for foreign catalog"
+
+printf '\nPASS: %d  FAIL: %d\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ] || exit 1
+echo "qualify-candidate regression tests complete."
