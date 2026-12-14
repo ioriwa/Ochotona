@@ -42,6 +42,10 @@ const platform = arg("platform", "linux_amd64");
 const cacheDir = path.resolve(arg("cache-dir", path.join(ROOT, "catalog", "cache")));
 const workDir = path.resolve(arg("workdir", path.join(cacheDir, "work")));
 const appVersion = arg("app-version", "0.1.0");
+// Qualification records go to the repository's catalog/qualification by
+// default; tests redirect them to a scratch directory so synthetic runs can
+// never overwrite committed records.
+const recordDir = path.resolve(arg("record-dir", path.join(ROOT, "catalog", "qualification")));
 
 if (!version) {
   console.error("Usage: qualify-candidate.mjs --component traefik --version X.Y.Z [--catalog path]");
@@ -212,6 +216,20 @@ record.passed = true;
 record.finishedAt = new Date().toISOString();
 finish();
 
+/**
+ * Bump a catalog revision for metadata-only changes. Date-stamped revisions
+ * (YYYY-MM-DD.N) advance within the same day and restart at .1 on a new day;
+ * any other revision string gets a ".1" suffix. Keeps revisions distinguishable
+ * so consumers can tell catalog identities apart after metadata-only changes.
+ */
+function bumpRevision(rev) {
+  const m = /^(\d{4}-\d{2}-\d{2})\.(\d+)$/.exec(rev ?? "");
+  const today = new Date().toISOString().slice(0, 10);
+  if (m && m[1] === today) return `${today}.${Number(m[2]) + 1}`;
+  if (m) return `${today}.1`;
+  return `${rev ?? "r0"}.1`;
+}
+
 function finish() {
   // Qualified records must not carry a withheldReason field at all; the
   // field is only meaningful for withheld outcomes (review-3 finding R3-3).
@@ -245,10 +263,14 @@ function finish() {
     );
     process.exit(1);
   }
+  const before = {
+    status: target.status,
+    qualification: target.qualification,
+    withheldReason: target.withheldReason,
+  };
 
-  const dir = path.join(ROOT, "catalog", "qualification");
-  fs.mkdirSync(dir, { recursive: true });
-  const recordPath = path.join(dir, `${component}-${version}.json`);
+  fs.mkdirSync(recordDir, { recursive: true });
+  const recordPath = path.join(recordDir, `${component}-${version}.json`);
   fs.writeFileSync(recordPath, JSON.stringify(record, null, 2) + "\n");
   console.log(`\nqualification record: ${path.relative(ROOT, recordPath)}`);
 
@@ -258,6 +280,19 @@ function finish() {
   } else {
     target.status = "withheld";
     target.withheldReason = record.withheldReason;
+  }
+  // Review-4 info (H2): a metadata-only change (qualification outcome) must
+  // be visible in the catalog identity. Bump the independently versioned
+  // revision and refresh generatedAt whenever the entry actually changed, so
+  // consumers can tell revisions apart instead of seeing changed metadata
+  // under the same revision string.
+  const changed =
+    before.status !== target.status ||
+    (before.qualification ?? null) !== (target.qualification ?? null) ||
+    (before.withheldReason ?? null) !== (target.withheldReason ?? null);
+  if (changed) {
+    catalog.revision = bumpRevision(catalog.revision);
+    catalog.generatedAt = new Date().toISOString();
   }
   fs.writeFileSync(catalogPath, JSON.stringify(catalog, null, 2) + "\n");
   const recheck = validateCatalog(catalog);

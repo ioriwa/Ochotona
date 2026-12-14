@@ -53,8 +53,11 @@ JSON
 }
 
 run_qualify() { # run_qualify <catalog-file> <version> — captures output+rc
+  # --record-dir keeps synthetic runs from overwriting committed records in
+  # catalog/qualification (the real repository directory).
   OUT="$(PATH="$STUBBIN:$PATH" node scripts/qualify-candidate.mjs \
     --component traefik --version "$2" --catalog "$1" \
+    --record-dir "$TMP/records" \
     --cache-dir "$TMP/cache" --workdir "$TMP/work" 2>&1)"
   RC=$?
 }
@@ -95,6 +98,20 @@ echo "$OUT" | grep -qi "allowlisted upstream origin" && log_ok "foreign host rej
 echo "$OUT" | grep -q "TypeError" && bad "foreign-host catalog crashed" || log_ok "foreign-host catalog handled without crash"
 [ ! -e "catalog/qualification/traefik-3.8.2-test.json" ] && [ ! -e "$TMP/qualify-record-3.8.2.json" ] && log_ok "no record written for rejected foreign catalog" || bad "record written for foreign catalog"
 
+# -------------------------------------------- revision bump on metadata change
+# Review-4 info (H2): when a qualification run changes catalog metadata
+# (here: withheld reason changes), the catalog revision and generatedAt must
+# be bumped so consumers can distinguish catalog identities.
+CATALOG3="$TMP/catalog-bump.json"
+write_catalog "$CATALOG3" "https://github.com/traefik/traefik/releases/download/v3.8.2/traefik_v3.8.2_linux_amd64.tar.gz"
+run_qualify "$CATALOG3" "3.8.2"
+NEW_REV="$(node -p "JSON.parse(require('fs').readFileSync('$CATALOG3','utf8')).revision" 2>/dev/null)"
+GEN_AT="$(node -p "JSON.parse(require('fs').readFileSync('$CATALOG3','utf8')).generatedAt ?? ''" 2>/dev/null)"
+STATUS3="$(node -p "JSON.parse(require('fs').readFileSync('$CATALOG3','utf8')).components.traefik['3.8.2'].status" 2>/dev/null)"
+[ "$NEW_REV" != "test.1" ] && [ -n "$NEW_REV" ] && log_ok "metadata change bumps catalog revision (test.1 -> $NEW_REV)" || bad "revision not bumped after metadata change (got '$NEW_REV')"
+[ -n "$GEN_AT" ] && log_ok "generatedAt refreshed on metadata change ($GEN_AT)" || bad "generatedAt missing after metadata change"
+[ "$STATUS3" = "withheld" ] && log_ok "failed qualification keeps entry withheld" || bad "entry status after failed qualify: $STATUS3"
+
 # ------------------------------------------------- qualified record hygiene
 # Review-3 finding R3-3: a qualified qualification record must not carry a
 # withheldReason field (the code only reads it for withheld outcomes; a
@@ -113,6 +130,17 @@ if (bad.length) { console.error(bad.join(", ")); process.exit(1); }
   log_ok "qualified qualification records carry no withheldReason"
 else
   bad "qualified record carries withheldReason: $QH_OUT"
+fi
+
+# ------------------------------------------------- repository records intact
+# Synthetic runs must never touch the committed qualification records.
+if node -e '
+const r = JSON.parse(require("fs").readFileSync("catalog/qualification/traefik-3.8.2.json", "utf8"));
+if (r.passed !== true) { console.error("committed record no longer qualified"); process.exit(1); }
+' 2>&1; then
+  log_ok "committed qualification records untouched by synthetic runs"
+else
+  bad "synthetic run modified committed qualification records"
 fi
 
 printf '\nPASS: %d  FAIL: %d\n' "$PASS" "$FAIL"
