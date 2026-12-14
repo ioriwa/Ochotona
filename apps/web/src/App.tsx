@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import type {
-  CatalogExposure, Plan, ProductState, Service, ServiceSpec, UpdateHistoryEntry, UpdatePlanView,
+  CatalogExposure, Plan, ProductState, Service, ServiceSpec, UpdateApplyOutcome, UpdateHistoryEntry, UpdatePlanView,
 } from "./types";
 import "./styles.css";
 
@@ -19,6 +19,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<Service | "new" | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [catalog, setCatalog] = useState<CatalogExposure | null>(null);
   const [updatePlan, setUpdatePlan] = useState<UpdatePlanView | null>(null);
@@ -81,10 +82,13 @@ export function App() {
       if (id) await api.updateService(id, spec);
       else await api.createService(spec);
       setEditing(null);
+      setDialogError(null);
       flash("Service saved as desired state. Review and apply the change to enforce it.");
       await refresh();
     } catch (err) {
-      flash(null, (err as Error).message);
+      // Validation refusals stay visible inside the dialog until retried or
+      // cancelled; they must not vanish behind an auto-clearing banner.
+      setDialogError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -117,12 +121,20 @@ export function App() {
     setBusy(true);
     try {
       const res = await api.apply(plan.confirmToken);
-      setPlan(null);
-      flash(`Apply ${res.operation.status}. Observed routers: ${res.observedRouters.map((r) => r.name).join(", ") || "none"}.`, res.error ?? null);
+      flash(
+        res.operation.status === "applied"
+          ? `Apply ${res.operation.status}. Observed routers: ${res.observedRouters.map((r) => r.name).join(", ") || "none"}.`
+          : `Apply finished with status '${res.operation.status}'. Observed routers: ${res.observedRouters.map((r) => r.name).join(", ") || "none"}.`,
+        res.error ?? null,
+      );
       await refresh();
     } catch (err) {
       flash(null, (err as Error).message);
     } finally {
+      // The confirm token is single-use server-side and is consumed by the
+      // attempt even when the apply fails; never offer a retry with a spent
+      // token. A fresh plan is required.
+      setPlan(null);
       setBusy(false);
     }
   };
@@ -155,22 +167,40 @@ export function App() {
     if (!updatePlan) return;
     setBusy(true);
     try {
-      const res = await api.applyUpdate(updatePlan.confirmToken);
-      setUpdatePlan(null);
-      flash(
-        `Component update ${res.result.status}. ${res.result.observed?.healthReachable ? "Proxy observed reachable after the update." : "No observed proxy confirmation."}`,
-        res.result.error,
-      );
+      const result = await api.applyUpdate(updatePlan.confirmToken);
+      const observed = result.observed?.componentVersion
+        ? ` Observed proxy version: ${result.observed.componentVersion}.`
+        : result.observed
+          ? " No proxy version was observable."
+          : "";
+      if (result.status === "applied") {
+        flash(`Update applied: the proxy itself reports ${result.component} ${result.toVersion}.${observed}`);
+      } else if (result.status === "selected") {
+        // Selection is recorded, but it is not evidence of an update.
+        flash(`Not applied — selection recorded only. ${result.error ?? ""}`.trim());
+      } else {
+        const label = result.status === "refused" ? "Update refused" : "Update failed";
+        flash(null, `${label}: ${result.error ?? "no reason recorded"}.${observed}`);
+      }
       await refresh();
     } catch (err) {
       flash(null, (err as Error).message);
-      await refresh();
     } finally {
+      // The confirm token is single-use and spent by every apply attempt
+      // (refused or failed included); the plan card must not offer a retry
+      // with a dead token.
+      setUpdatePlan(null);
       setBusy(false);
     }
   };
 
   const s = state!;
+  const activeServices = s.services.filter((x) => !x.deleted);
+  const deletedServices = s.services.filter((x) => x.deleted);
+  const openEditor = (target: Service | "new") => {
+    setDialogError(null);
+    setEditing(target);
+  };
   return (
     <div className="page">
       <header>
@@ -220,16 +250,16 @@ export function App() {
       <section className="card">
         <div className="row">
           <h2>Local services</h2>
-          <button onClick={() => setEditing("new")} disabled={busy}>Add service</button>
+          <button onClick={() => openEditor("new")} disabled={busy}>Add service</button>
           <button onClick={doPlan} disabled={busy}>Review changes</button>
         </div>
-        {s.services.filter((x) => !x.deleted).length === 0 && <p className="muted">No services yet.</p>}
+        {activeServices.length === 0 && <p className="muted">No services yet.</p>}
         <table>
           <thead>
             <tr><th>Name</th><th>Upstream</th><th>Reachability</th><th>Status</th><th></th></tr>
           </thead>
           <tbody>
-            {s.services.filter((x) => !x.deleted).map((svc) => (
+            {activeServices.map((svc) => (
               <tr key={svc.id}>
                 <td>{svc.spec.name}.ochotona.local</td>
                 <td>{svc.spec.upstream.protocol}://{svc.spec.upstream.host}:{svc.spec.upstream.port}</td>
@@ -239,20 +269,38 @@ export function App() {
                   {svc.lastError && <div className="muted small">{svc.lastError}</div>}
                 </td>
                 <td>
-                  <button onClick={() => setEditing(svc)} disabled={busy}>Edit</button>
+                  <button onClick={() => openEditor(svc)} disabled={busy}>Edit</button>
                   <button onClick={() => doDelete(svc)} disabled={busy}>Delete</button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {deletedServices.length > 0 && (
+          <>
+            <h3>Deleted — removed on next apply</h3>
+            <p className="muted small">
+              Deletion is recorded as desired state, not executed immediately; the routes stay
+              until the next apply removes them from the proxy. Records are kept for audit.
+            </p>
+            <ul className="muted small">
+              {deletedServices.map((svc) => (
+                <li key={svc.id}>
+                  {svc.spec.name}.ochotona.local → {svc.spec.upstream.host}:{svc.spec.upstream.port}
+                  <span className="badge pending"> pending removal</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
 
       {editing && (
         <ServiceDialog
           initial={editing === "new" ? EMPTY_SPEC : editing.spec}
           busy={busy}
-          onCancel={() => setEditing(null)}
+          error={dialogError}
+          onCancel={() => { setEditing(null); setDialogError(null); }}
           onSave={(spec) => doSave(spec, editing === "new" ? undefined : editing.id)}
         />
       )}
@@ -344,12 +392,21 @@ export function App() {
           {updates.length > 0 && (
             <>
               <h3>Update history</h3>
+              <p className="muted small">
+                Status is observation-based: “applied” only when the proxy itself reported the target
+                version; “selected” records a digest-pinned selection without an update. Refusals and
+                failures show their recorded reason.
+              </p>
               <ul className="muted small">
-                {updates.slice(0, 5).map((u) => (
+                {updates.slice(0, 8).map((u) => (
                   <li key={u.id}>
-                    <span className={`badge ${u.status === "applied" ? "applied" : u.status === "refused" ? "error" : "draft"}`}>{u.status}</span>{" "}
-                    {u.component} {u.fromVersion ?? "none"} → {u.toVersion} · {new Date(u.createdAt).toLocaleString()}
-                    {u.error ? <span className="error"> — {u.error}</span> : null}
+                    <span className={`badge ${updateStatusClass(u.status)}`}>{u.status}</span>{" "}
+                    {u.component} {u.fromVersion ?? "none"} → {u.toVersion}
+                    {u.platform ? ` (${u.platform})` : ""} · {new Date(u.createdAt).toLocaleString()}
+                    {u.observed?.componentVersion && u.observed.componentVersion !== u.toVersion && (
+                      <span className="warn"> — proxy observed reporting {u.observed.componentVersion}</span>
+                    )}
+                    {u.error ? <div className={u.status === "applied" ? "muted small" : "error small"}>{u.error}</div> : null}
                   </li>
                 ))}
               </ul>
@@ -370,7 +427,10 @@ export function App() {
             </li>
             {updatePlan.group && (
               <li>
-                Coupled group '{updatePlan.group.name}' moves together: {updatePlan.group.members.join(", ")} (all qualified)
+                Coupled group '{updatePlan.group.name}' moves together: {updatePlan.group.members.join(", ")}
+                {Object.entries(updatePlan.group.memberStatuses).some(([, st]) => st !== "qualified") && (
+                  <span className="error"> — member statuses: {Object.entries(updatePlan.group.memberStatuses).map(([m, st]) => `${m}=${st}`).join(", ")}</span>
+                )}
               </li>
             )}
           </ul>
@@ -402,6 +462,16 @@ export function App() {
   );
 }
 
+function updateStatusClass(status: string): string {
+  switch (status) {
+    case "applied": return "applied";
+    case "selected": return "pending";
+    case "failed":
+    case "refused": return "failed";
+    default: return "draft";
+  }
+}
+
 function AuthScreen({
   setupComplete, error, onSubmit,
 }: { setupComplete: boolean; error: string | null; onSubmit: (password: string) => void }) {
@@ -431,14 +501,16 @@ function AuthScreen({
 }
 
 function ServiceDialog({
-  initial, busy, onCancel, onSave,
+  initial, busy, error, onCancel, onSave,
 }: {
-  initial: ServiceSpec; busy: boolean; onCancel: () => void; onSave: (spec: ServiceSpec) => void;
+  initial: ServiceSpec; busy: boolean; error: string | null;
+  onCancel: () => void; onSave: (spec: ServiceSpec) => void;
 }) {
   const [spec, setSpec] = useState<ServiceSpec>(initial);
   return (
     <section className="card">
       <h2>{initial.name ? `Edit ${initial.name}` : "Add local service"}</h2>
+      {error && <p className="error">{error}</p>}
       <form onSubmit={(e) => { e.preventDefault(); onSave(spec); }}>
         <label>Local name
           <input value={spec.name} required pattern="[a-z0-9](-?[a-z0-9])*"

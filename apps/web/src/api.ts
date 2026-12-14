@@ -1,4 +1,4 @@
-import type { CatalogExposure, Plan, ProductState, Service, ServiceSpec, UpdateHistoryEntry, UpdatePlanView } from "./types";
+import type { CatalogExposure, Plan, ProductState, Service, ServiceSpec, UpdateApplyOutcome, UpdateHistoryEntry, UpdatePlanView } from "./types";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -37,9 +37,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ component, version, platform }),
     }),
-  applyUpdate: async (confirmToken: string) => {
-    // Refused/failed applies carry their honest reason inside `result`, so
-    // surface that instead of a bare HTTP status.
+  applyUpdate: async (confirmToken: string): Promise<UpdateApplyOutcome> => {
+    // Refused (409) and failed (502) applies carry their honest status and
+    // recorded reason inside `result`; return that outcome instead of
+    // collapsing it into an exception, so the UI can render status, observed
+    // version and reason faithfully. Only responses without a recorded
+    // outcome (e.g. 400 invalid token) surface as an error.
     const res = await fetch("/api/updates/apply", {
       method: "POST",
       credentials: "same-origin",
@@ -47,13 +50,11 @@ export const api = {
       body: JSON.stringify({ confirmToken }),
     });
     const body = (await res.json().catch(() => ({}))) as {
-      result?: { status: string; error: string | null };
+      result?: UpdateApplyOutcome;
       error?: string;
     };
-    if (!res.ok) {
-      throw new Error(body.result?.error ?? body.error ?? `HTTP ${res.status}`);
-    }
-    return body as { result: { status: string; error: string | null; observed: { healthReachable: boolean } | null } };
+    if (body.result) return body.result;
+    throw new Error(body.error ?? `HTTP ${res.status}`);
   },
   updateHistory: () => req<{ updates: UpdateHistoryEntry[] }>("/api/updates/history"),
 };

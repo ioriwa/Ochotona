@@ -115,6 +115,20 @@ export interface UpdatePlanView {
   tokenExpiresAt: string;
 }
 
+/** Result of an apply attempt, exactly as recorded by the backend. Status is
+ *  observation-based: "applied" only when the proxy itself reported the
+ *  target version; "selected" means the selection is recorded but NOT an
+ *  update; refused/failed carry their recorded reasons. */
+export interface UpdateApplyOutcome {
+  status: "applied" | "selected" | "failed" | "refused";
+  component: string;
+  fromVersion: string | null;
+  toVersion: string;
+  artifactDigest: string;
+  observed: { componentVersion: string | null; healthReachable: boolean; detail: string } | null;
+  error: string | null;
+}
+
 export interface UpdateHistoryEntry {
   id: string;
   status: string;
@@ -122,6 +136,9 @@ export interface UpdateHistoryEntry {
   fromVersion: string | null;
   toVersion: string;
   artifactDigest: string;
+  platform: string | null;
+  /** Observed exactly as recorded; null when the operation carries no observation. */
+  observed: { componentVersion: string | null; healthReachable: boolean; detail: string } | null;
   error: string | null;
   createdAt: string;
   finishedAt: string | null;
