@@ -157,7 +157,7 @@ rollback alone is insufficient after a destructive migration; the matching
 data/configuration backup is the recovery anchor, and that combined path is
 what this prototype exercises. No automatic rollback is claimed.
 
-## Observed verification (development sandbox, 2026-12-14; suite re-run 2026-12-15)
+## Observed verification (development sandbox, 2026-12-14; suite re-run on the current head)
 
 - `qualify-candidate.mjs` run for traefik 3.8.1 and 3.8.2: all checks pass
   with real downloads; digests match catalog **and** upstream checksums;
@@ -168,7 +168,7 @@ what this prototype exercises. No automatic rollback is claimed.
 - `component-update.mjs --to 3.99.0` refused with the withheld reason;
   `--to 1.2.3` (absent) refused; catalog outage falls back to the cached
   revision with an explicit note.
-- 144 server unit/integration tests pass (plus 5 web api-client smoke tests
+- 149 server unit/integration tests pass (plus 5 web api-client smoke tests
   and 14 offline checks in
   `scripts/test-qualify-candidate.sh`), including update-aware backup/restore
   (snapshot contains update-history/component records; restore after a

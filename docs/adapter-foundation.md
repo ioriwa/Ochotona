@@ -64,7 +64,8 @@ explicit fault-injection knobs (outage, per-resource mutation/delete failure):
 
 - deletion handling, including deletion during an outage with durable
   retry-after-reconnect bookkeeping;
-- stale-revision rejection at both the ownership and provider boundary;
+- stale-revision rejection at both the ownership and provider boundary,
+  independent of the stored ownership state;
 - partial failure with per-resource recording that does not block unrelated
   resources;
 - outage showing `pending` state while local desired state remains intact;
@@ -72,6 +73,10 @@ explicit fault-injection knobs (outage, per-resource mutation/delete failure):
   silent public exposure of unconfirmed access-expanding changes;
 - local lockdown (revoke) staying authoritative across an outage and
   reconnection;
+- revoked-mapping authority: a failed remote removal is retried by reconcile
+  (never silently ignored), a plain revision bump cannot revive a revoked
+  mapping, and re-establishing access-expanding revivals requires a fresh
+  explicit confirmation;
 - confirm-token validity: invalid, non-covering, and spent tokens refused.
 
 These tests qualify the **contract and local bookkeeping semantics**. They
