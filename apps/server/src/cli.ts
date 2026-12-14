@@ -33,7 +33,10 @@ export function runCli(argv: string[]): number {
       console.error("restore requires an archive path and explicit --yes confirmation");
       return 2;
     }
-    restoreBackup(archive, cfg);
+    const report = restoreBackup(archive, cfg);
+    for (const w of report.warnings) {
+      console.warn(`[ochotona] WARNING: ${w}`);
+    }
     console.log("Restore complete. Restart the application to load restored state.");
     return 0;
   }

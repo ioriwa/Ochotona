@@ -229,5 +229,16 @@ describe("api", () => {
       payload: { path: "/nonexistent.tar.gz", confirm: true },
     });
     expect(missing.statusCode).toBe(404);
+
+    // A matching restore succeeds and reports (empty) warnings explicitly.
+    const restored = await ctx.app.inject({
+      method: "POST",
+      url: "/api/restore",
+      headers: { cookie },
+      payload: { path: backup.json().path, confirm: true },
+    });
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json().warnings).toEqual([]);
+    expect(restored.json().warning).toMatch(/Restart the application/);
   });
 });

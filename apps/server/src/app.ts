@@ -276,9 +276,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (!check.ok) {
       return reply.code(409).send({ error: "Backup validation failed", reasons: check.reasons });
     }
-    restoreBackup(body.path, cfg);
+    const report = restoreBackup(body.path, cfg);
     return {
       ok: true,
+      warnings: report.warnings,
       warning: "Restore complete. Restart the application to load the restored state.",
     };
   });

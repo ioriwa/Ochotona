@@ -6,13 +6,23 @@ import type Database from "better-sqlite3";
 import type { OchotonaConfig } from "./config.js";
 import { APP_VERSION } from "./config.js";
 import { SCHEMA_VERSION, openDb } from "./db.js";
+import { compareSemver } from "./catalog.js";
 
 /**
  * Consistent product backup: database (via SQLite VACUUM INTO for a stable
- * snapshot), rendered proxy configuration, component installation records,
- * and a manifest binding everything to the application/schema/component
- * versions. Restore verifies digests and refuses incompatible state instead
- * of silently restoring stale or newer data.
+ * snapshot), rendered proxy configuration, the on-disk component selection,
+ * component installation records, and a manifest binding everything to the
+ * application/schema/component versions. The VACUUM INTO snapshot contains
+ * the full database — services, operations (including component-update
+ * history) and component records — so a backup is sufficient to reason about
+ * what was installed and applied at backup time.
+ *
+ * Restore verifies digests and refuses incompatible state instead of
+ * silently restoring stale or newer data. It does not move installed
+ * component binaries: restoring an older backup over a newer installation
+ * is allowed but reports the version mismatch explicitly (see
+ * RestoreReport.warnings). No automatic rollback across migrations is
+ * performed or claimed.
  */
 
 export const BACKUP_MANIFEST_VERSION = 1;
@@ -57,6 +67,15 @@ export function createBackup(
       }
     }
 
+    // On-disk component selection (digest-pinned selection recorded by the
+    // update tooling / external-mode apply). Without it a restore could not
+    // reproduce which component version the application would start.
+    const selectionSrc = path.join(cfg.componentsDir, "selection.json");
+    if (fs.existsSync(selectionSrc)) {
+      fs.mkdirSync(path.join(staging, "components"), { recursive: true });
+      fs.copyFileSync(selectionSrc, path.join(staging, "components", "selection.json"));
+    }
+
     const components = (
       db.prepare("SELECT name, version, artifact_digest FROM components").all() as {
         name: string; version: string; artifact_digest: string;
@@ -64,7 +83,12 @@ export function createBackup(
     ).map((c) => ({ name: c.name, version: c.version, artifactDigest: c.artifact_digest }));
 
     const files: BackupManifest["files"] = [];
-    for (const rel of ["ochotona.db", "traefik/traefik-static.yaml", "traefik/traefik-dynamic.yaml"]) {
+    for (const rel of [
+      "ochotona.db",
+      "traefik/traefik-static.yaml",
+      "traefik/traefik-dynamic.yaml",
+      "components/selection.json",
+    ]) {
       const p = path.join(staging, rel);
       if (fs.existsSync(p)) {
         files.push({ path: rel, sha256: sha256File(p), size: fs.statSync(p).size });
@@ -125,12 +149,27 @@ export function validateBackupArchive(archivePath: string, extractDir: string): 
   return { ok: reasons.length === 0, reasons };
 }
 
+export interface RestoreReport {
+  /**
+   * Explicit, honest reports about differences between the backup and the
+   * live installation (e.g. a component updated after the backup was taken).
+   * Empty when the restore matches the installed state.
+   */
+  warnings: string[];
+}
+
 /**
  * Restore a validated backup. The live database is replaced; the application
- * must be restarted afterwards. The previous database is kept aside as
- * pre-restore evidence rather than deleted.
+ * must be restarted afterwards. Installed component binaries and the verified
+ * artifact cache are NOT part of a backup and are not changed by a restore:
+ * restoring a pre-update backup therefore does not roll the component back,
+ * and the version mismatch is reported explicitly instead of being papered
+ * over. No automatic rollback across migrations is claimed or tested here.
  */
-export function restoreBackup(archivePath: string, cfg: OchotonaConfig): void {
+export function restoreBackup(
+  archivePath: string,
+  cfg: OchotonaConfig,
+): RestoreReport {
   const extractDir = path.join(cfg.backupDir, `restore-extract-${Date.now()}`);
   const check = validateBackupArchive(archivePath, extractDir);
   if (!check.ok) {
@@ -140,8 +179,18 @@ export function restoreBackup(archivePath: string, cfg: OchotonaConfig): void {
     fs.readFileSync(path.join(extractDir, "manifest.json"), "utf8"),
   ) as BackupManifest;
 
+  const warnings: string[] = [];
+  if (
+    fs.existsSync(path.join(cfg.componentsDir, "selection.json")) &&
+    !fs.existsSync(path.join(extractDir, "components", "selection.json"))
+  ) {
+    warnings.push(
+      "This backup does not record a component selection; the on-disk selection is left unchanged and may not match the restored database.",
+    );
+  }
   // Guard: refuse restoring an old backup over a database with a newer
-  // schema or higher revision than the backup contains (stale-restore check).
+  // schema (stale-restore check), and report component version mismatches
+  // between the live installation and the backup explicitly.
   if (fs.existsSync(cfg.dbPath)) {
     const live = openDb(cfg.dbPath);
     try {
@@ -153,6 +202,36 @@ export function restoreBackup(archivePath: string, cfg: OchotonaConfig): void {
         throw new Error(
           `Live database schema (${liveSchema}) is newer than the backup (${manifest.schemaVersion}); refusing stale restore`,
         );
+      }
+      const liveComponents = live
+        .prepare("SELECT name, version, artifact_digest FROM components")
+        .all() as { name: string; version: string; artifact_digest: string }[];
+      for (const lc of liveComponents) {
+        const bc = manifest.components.find((c) => c.name === lc.name);
+        if (!bc) {
+          warnings.push(
+            `Installed component '${lc.name}' ${lc.version} is not recorded in this backup; ` +
+              `restoring will not remove or downgrade it.`,
+          );
+          continue;
+        }
+        const cmp = compareSemver(lc.version, bc.version);
+        if (cmp !== 0) {
+          const direction = cmp > 0 ? "newer than" : "older than";
+          warnings.push(
+            `Version mismatch: installed component '${lc.name}' is ${lc.version}, ${direction} ` +
+              `the backup's ${bc.version}. Restoring this backup does NOT roll the installed component ` +
+              `back or forward: backups contain configuration and records, not component binaries, and ` +
+              `no automatic rollback across migrations is performed or claimed. The restored database ` +
+              `records the backup's component state; the installation on disk stays as it is until you ` +
+              `explicitly act on it (re-select the intended version through the update flow).`,
+          );
+        } else if (lc.artifact_digest !== bc.artifactDigest) {
+          warnings.push(
+            `Digest mismatch for component '${lc.name}' at version ${lc.version}: ` +
+              `installed ${lc.artifact_digest}, backup records ${bc.artifactDigest}.`,
+          );
+        }
       }
     } finally {
       live.close();
@@ -176,6 +255,14 @@ export function restoreBackup(archivePath: string, cfg: OchotonaConfig): void {
       fs.copyFileSync(src, path.join(cfg.proxyConfigDir, f));
     }
   }
+  // Restore the on-disk component selection together with the database, so
+  // the application starts with the component version the backup recorded.
+  const selectionSrc = path.join(extractDir, "components", "selection.json");
+  if (fs.existsSync(selectionSrc)) {
+    fs.mkdirSync(cfg.componentsDir, { recursive: true });
+    fs.copyFileSync(selectionSrc, path.join(cfg.componentsDir, "selection.json"));
+  }
   fs.rmSync(aside, { force: true });
   fs.rmSync(extractDir, { recursive: true, force: true });
+  return { warnings };
 }
